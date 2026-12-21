@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pay your bill - Test Water Co</title>
+<style>
+  body { font-family: sans-serif; max-width: 32rem; margin: 3rem auto; }
+  label, input, button { display: block; margin: .4rem 0; font-size: 1.1rem; }
+  input { width: 100%; padding: .4rem; }
+</style>
+</head>
+<body>
+<h1>Pay your bill</h1>
+<form id="login" onsubmit="event.preventDefault(); done();">
+  <label for="email">Email address</label>
+  <input id="email" type="email" autocomplete="off">
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="off">
+  <button type="submit">Continue</button>
+  <a href="#" onclick="return false;">Forgot your password?</a>
+</form>
+<section id="summary" hidden>
+  <h2>Payment summary</h2>
+  <p>Invoice 0000 — this is a test page, nothing is sent anywhere.</p>
+</section>
+<script>
+  function done() {
+    document.getElementById("login").hidden = true;
+    document.getElementById("summary").hidden = false;
+  }
+</script>
+</body>
+</html>
