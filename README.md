@@ -5,6 +5,7 @@ A Windows 11 guide for people who don't master their computer: it shows each ste
 ## Prerequisites
 
 - Rust through `rustup`; `rust-toolchain.toml` pins the version and the Windows and wasm targets.
+- On Linux, the ALSA headers for the audio crate: `libasound2-dev` on Debian and Ubuntu.
 - For the Windows check on Linux: `cargo install cargo-xwin`.
 - For the panel: `cargo install trunk`.
 
