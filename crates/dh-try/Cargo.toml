@@ -1,0 +1,25 @@
+[package]
+name = "dh-try"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dh-types.workspace = true
+dh-text.workspace = true
+dh-ports.workspace = true
+dh-guide.workspace = true
+dh-store.workspace = true
+dh-model.workspace = true
+dh-speech-provider = { path = "../dh-speech-provider" }
+serde = { workspace = true }
+serde_json.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+dh-ports = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

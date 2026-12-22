@@ -12,6 +12,7 @@ members = [
     "crates/dh-safety",
     "crates/dh-model",
     "crates/dh-speech-provider",
+    "crates/dh-try",
     "xtask",
 ]
 

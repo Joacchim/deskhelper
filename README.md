@@ -16,6 +16,20 @@ cargo xtask gate      # format, lints, tests, Windows check, panel build
 cargo test --workspace
 ```
 
+### Trying a session without Windows
+
+`dh-try` plays a session in the terminal on the recorded pages of `scenarios/pay-bill.pages.json`, with the shipped Guide and your own provider. You read deskhelper's sentences and the box's position, answer by typing, and click with `/click <ref>`.
+
+```sh
+DH_TRY_KEY=<your key> cargo run -p dh-try -- --provider mistral    # or blade, openai
+cargo run -p dh-try -- --route scenarios/pay-bill.json             # the M2 step list, no model
+cargo run -p dh-try -- --help
+```
+
+- Learned routes, the session log and an optional `profile.json` live in `~/.local/share/dh-try`; a second session for the same goal replays the learned route.
+- `--voice` speaks and listens through the provider; it needs speech and transcription models, which only the `openai` preset assigns.
+- No screenshot is sent: the pages have no pixels, so the model gets the element list only.
+
 ## Crates
 
 | Crate | Owns |
@@ -31,6 +45,7 @@ cargo test --workspace
 | `dh-speech-provider` | Speaking and listening through the provider's speech and transcription models; microphone and speakers through `cpal`. |
 | `dh-store` | Versioned JSON files written whole, the session log, and dated-log pruning. |
 | `dh-update` | The Updater's decisions: release choice, package verdict, trust-root sync, `check` and `apply`. |
+| `dh-try` | A terminal session on recorded pages with a real provider, for trying the Guide without Windows. |
 | `xtask` | `gate`, `cert new`, `manifest`. |
 
 The full crate map, Windows adapters included, is in the architecture's Software design section.

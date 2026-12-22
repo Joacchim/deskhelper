@@ -62,6 +62,8 @@ pub struct Runner<'a> {
     pub guide: Guide,
     pub ports: Ports<'a>,
     pub session_id: String,
+    /// How long one listen waits for speech or typed text.
+    pub listen_timeout: Duration,
     start: SystemTime,
 }
 
@@ -96,7 +98,7 @@ fn input_event(input: Input, now_ms: u64) -> Event {
 impl<'a> Runner<'a> {
     pub fn new(guide: Guide, ports: Ports<'a>, session_id: String) -> Self {
         let start = ports.clock.now();
-        Self { guide, ports, session_id, start }
+        Self { guide, ports, session_id, listen_timeout: LISTEN_TIMEOUT, start }
     }
 
     fn now_ms(&self) -> u64 {
@@ -139,7 +141,7 @@ impl<'a> Runner<'a> {
             return input_event(input, now_ms);
         }
         let heard = match self.ports.speech_in.as_deref_mut() {
-            Some(mic) => mic.listen(LISTEN_TIMEOUT).unwrap_or_else(|e| {
+            Some(mic) => mic.listen(self.listen_timeout).unwrap_or_else(|e| {
                 tracing::warn!(error = %e, "listening failed");
                 None
             }),
@@ -147,7 +149,7 @@ impl<'a> Runner<'a> {
                 // No microphone: wait for typed text or a button, in short slices.
                 let slice = Duration::from_millis(100);
                 let mut waited = Duration::ZERO;
-                while waited < LISTEN_TIMEOUT {
+                while waited < self.listen_timeout {
                     self.ports.clock.sleep(slice);
                     waited += slice;
                     let now_ms = self.now_ms();

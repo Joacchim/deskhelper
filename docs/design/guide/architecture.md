@@ -427,6 +427,7 @@ deskhelper/
 │   ├── dh-store/               profile, routes, config, session log
 │   ├── dh-update/              Updater logic: release choice, bridge rule, package verdict, trust sync
 │   ├── dh-speech-provider/     provider speech through the ModelTransport port
+│   ├── dh-try/                 terminal session on recorded pages, for Linux
 │   ├── dh-win-uia/             ScreenReader and ScreenCapture on UI Automation
 │   ├── dh-win-overlay/         BoxDrawer on layered windows
 │   ├── dh-win-speech/          SpeechIn and SpeechOut on Windows speech
@@ -435,7 +436,7 @@ deskhelper/
 │   ├── dh-app/                 Tauri shell, wiring, the deskhelper and dh-scenario binaries
 │   ├── dh-update-task/         the Updater binary the SYSTEM tasks run, and the installer's setup hooks
 │   └── dh-testapp/             a small Win32 window with known controls, for Windows tests
-├── scenarios/                  M2 test scenarios, LearnedRoute files
+├── scenarios/                  M2 test scenarios, LearnedRoute files, and dh-try's recorded pages
 ├── fixtures/                   recorded Snapshot files, for Linux tests
 └── xtask/                      build, package, sign and release commands
 ```
@@ -455,6 +456,7 @@ flowchart TD
     model[dh-model]
     store[dh-store]
     sprov[dh-speech-provider]
+    try[dh-try]
     ports[dh-ports]
     types[dh-types]
     text[dh-text]
@@ -482,6 +484,8 @@ flowchart TD
     safety --> text
     model --> ports
     sprov --> ports
+    try --> guide
+    try --> sprov
     wuia --> ports
     wov --> ports
     wsp --> ports
@@ -510,6 +514,7 @@ Caption: adapters depend only on `dh-ports`, never on the core crates. **Replaci
 | `dh-store` | core | Files under `%LOCALAPPDATA%\deskhelper\`, pruning, export and import. | any |
 | `dh-update` | core | Choosing the release to install, the bridge rule, the package verdict, the trust-root sync plan. | any |
 | `dh-speech-provider` | adapter | `SpeechIn` and `SpeechOut` on the provider's audio routes, microphone through `cpal`. | any |
+| `dh-try` | binary | A terminal session: the shipped Guide, Model Gateway, stores and provider speech, with recorded pages for the screen and the terminal for the box and the panel. | any |
 | `dh-win-uia` | adapter | `ScreenReader`, `ScreenCapture`. | Windows |
 | `dh-win-overlay` | adapter | `BoxDrawer`. | Windows |
 | `dh-win-speech` | adapter | `SpeechIn`, `SpeechOut`. | Windows |

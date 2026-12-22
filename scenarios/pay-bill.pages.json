@@ -1,0 +1,260 @@
+{
+ "start": "login",
+ "pages": [
+  {
+   "name": "login",
+   "snapshot": {
+    "taken_at": 0,
+    "windows_build": 26100,
+    "window_title": "Pay your bill - Test Water Co - Microsoft Edge",
+    "process_name": "msedge.exe",
+    "process_elevated": false,
+    "elements": [
+     {
+      "ref": 0,
+      "name": "Pay your bill",
+      "control_type": "Window",
+      "rect": [
+       0,
+       0,
+       1400,
+       900
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 1,
+      "name": "Test Water Co — your account",
+      "control_type": "Text",
+      "rect": [
+       100,
+       60,
+       600,
+       100
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 2,
+      "name": "Email address",
+      "control_type": "Edit",
+      "rect": [
+       100,
+       150,
+       500,
+       180
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": true,
+      "filled": "false"
+     },
+     {
+      "ref": 3,
+      "name": "Password",
+      "control_type": "Edit",
+      "rect": [
+       100,
+       200,
+       500,
+       230
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": true,
+      "editable": true,
+      "filled": "false"
+     },
+     {
+      "ref": 4,
+      "name": "Continue",
+      "control_type": "Button",
+      "rect": [
+       100,
+       300,
+       220,
+       340
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     }
+    ],
+    "unreadable": 0
+   },
+   "clicks": {
+    "4": "summary"
+   }
+  },
+  {
+   "name": "summary",
+   "snapshot": {
+    "taken_at": 0,
+    "windows_build": 26100,
+    "window_title": "Pay your bill - Test Water Co - Microsoft Edge",
+    "process_name": "msedge.exe",
+    "process_elevated": false,
+    "elements": [
+     {
+      "ref": 0,
+      "name": "Pay your bill",
+      "control_type": "Window",
+      "rect": [
+       0,
+       0,
+       1400,
+       900
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 5,
+      "name": "Payment summary",
+      "control_type": "Text",
+      "rect": [
+       100,
+       100,
+       400,
+       140
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 8,
+      "name": "Amount due: 42.00 EUR",
+      "control_type": "Text",
+      "rect": [
+       100,
+       160,
+       400,
+       190
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 9,
+      "name": "Back",
+      "control_type": "Button",
+      "rect": [
+       100,
+       400,
+       200,
+       440
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 6,
+      "name": "Pay now",
+      "control_type": "Button",
+      "rect": [
+       300,
+       400,
+       420,
+       440
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     }
+    ],
+    "unreadable": 0
+   },
+   "clicks": {
+    "6": "confirmed",
+    "9": "login"
+   }
+  },
+  {
+   "name": "confirmed",
+   "snapshot": {
+    "taken_at": 0,
+    "windows_build": 26100,
+    "window_title": "Pay your bill - Test Water Co - Microsoft Edge",
+    "process_name": "msedge.exe",
+    "process_elevated": false,
+    "elements": [
+     {
+      "ref": 0,
+      "name": "Pay your bill",
+      "control_type": "Window",
+      "rect": [
+       0,
+       0,
+       1400,
+       900
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 7,
+      "name": "Payment confirmed",
+      "control_type": "Text",
+      "rect": [
+       100,
+       100,
+       400,
+       140
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     },
+     {
+      "ref": 10,
+      "name": "Thank you, your payment was received.",
+      "control_type": "Text",
+      "rect": [
+       100,
+       160,
+       600,
+       190
+      ],
+      "enabled": true,
+      "offscreen": false,
+      "is_password": false,
+      "editable": false,
+      "filled": "unknown"
+     }
+    ],
+    "unreadable": 0
+   },
+   "clicks": {}
+  }
+ ]
+}
