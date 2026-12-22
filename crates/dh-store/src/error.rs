@@ -10,6 +10,8 @@ pub enum Error {
     Invalid { path: PathBuf, source: dh_types::Error },
     #[error(transparent)]
     Port(#[from] dh_ports::PortError),
+    #[error("{path} cannot be imported: {reason}")]
+    Refused { path: PathBuf, reason: String },
     #[error("provider {0} cannot be removed: {1}")]
     Provider(String, &'static str),
 }

@@ -79,3 +79,64 @@ fn a_failure_lowers_the_score_below_a_route_with_fewer_successes() {
     let ids: Vec<_> = store.best("pay_bill").unwrap().into_iter().map(|r| r.route_id).collect();
     assert_eq!(ids, ["b", "a"], "a: 2 successes, 1 failure scores 3/5; b: 1 success scores 2/3");
 }
+
+fn seeded() -> (tempfile::TempDir, RouteStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = RouteStore::new(dir.path());
+    store.record_success(&route("a", "pay_bill")).unwrap();
+    store.record_success(&route("a", "pay_bill")).unwrap();
+    store.record_failure("pay_bill", "a", "2027-01-15").unwrap();
+    store.record_success(&route("b", "read_mail")).unwrap();
+    (dir, store)
+}
+
+#[test]
+fn an_export_imports_into_an_empty_store_with_scores_unchanged() {
+    let (dir, store) = seeded();
+    let file = dir.path().join("mes-chemins.json");
+    assert_eq!(store.export(&file).unwrap(), 2);
+    let other_dir = tempfile::tempdir().unwrap();
+    let other = RouteStore::new(other_dir.path());
+    assert_eq!(other.import(&file).unwrap(), dh_store::ImportReport { added: 2, kept: 0 });
+    assert_eq!(other.load().unwrap(), store.load().unwrap());
+}
+
+#[test]
+fn a_route_already_stored_is_kept_as_it_is() {
+    let (dir, store) = seeded();
+    let file = dir.path().join("mes-chemins.json");
+    let other_dir = tempfile::tempdir().unwrap();
+    let other = RouteStore::new(other_dir.path());
+    other.record_success(&route("a", "pay_bill")).unwrap();
+    store.export(&file).unwrap();
+    assert_eq!(other.import(&file).unwrap(), dh_store::ImportReport { added: 1, kept: 1 });
+    let a = other.best("pay_bill").unwrap().remove(0);
+    assert_eq!((a.successes, a.failures), (1, 0), "the local score, not the imported one");
+}
+
+fn refused(contents: &str) {
+    let (dir, store) = seeded();
+    let before = store.load().unwrap();
+    let file = dir.path().join("import.json");
+    std::fs::write(&file, contents).unwrap();
+    assert!(matches!(store.import(&file), Err(dh_store::Error::Refused { .. })), "{contents}");
+    assert_eq!(store.load().unwrap(), before, "the store is unchanged");
+}
+
+#[test]
+fn an_invalid_file_is_refused_whole_and_changes_nothing() {
+    let good =
+        serde_json::to_value(dh_store::RoutesFile { schema_version: 1, routes: vec![route("z", "pay_bill")] }).unwrap();
+    let mut unknown = good.clone();
+    unknown["routes"][0]["password"] = "x".into();
+    refused(&unknown.to_string());
+    let mut empty = good.clone();
+    empty["routes"][0]["steps"] = serde_json::json!([]);
+    refused(&empty.to_string());
+    let mut newer = good.clone();
+    newer["schema_version"] = 2.into();
+    refused(&newer.to_string());
+    let mut big = route("big", "pay_bill");
+    big.steps[0].say = "x".repeat(1024 * 1024);
+    refused(&serde_json::to_string(&dh_store::RoutesFile { schema_version: 1, routes: vec![big] }).unwrap());
+}

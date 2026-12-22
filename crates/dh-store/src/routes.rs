@@ -8,6 +8,17 @@ use serde::{Deserialize, Serialize};
 use crate::{read_versioned, write_versioned, Error};
 
 pub const ROUTES_FILE: &str = "routes.json";
+/// Largest routes file accepted for import.
+pub const MAX_IMPORT_BYTES: u64 = 1024 * 1024;
+
+/// What an import did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportReport {
+    /// Routes added, each with its own score.
+    pub added: usize,
+    /// Routes already stored, kept as they were.
+    pub kept: usize,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,6 +83,44 @@ impl RouteStore {
             }
         }
         self.save(&file)
+    }
+
+    /// Writes every learned route to `path`, in the shape of `routes.json` (D12).
+    pub fn export(&self, path: &Path) -> Result<usize, Error> {
+        let file = self.load()?;
+        write_versioned(path, &file)?;
+        Ok(file.routes.len())
+    }
+
+    /// Merges a routes file into the store by goal kind and route id. A stored route is kept as
+    /// it is; the whole file is refused when any of it is invalid, leaving the store unchanged.
+    pub fn import(&self, path: &Path) -> Result<ImportReport, Error> {
+        let refused = |reason: String| Error::Refused { path: path.to_path_buf(), reason };
+        let size = std::fs::metadata(path).map_err(|source| Error::Io { path: path.to_path_buf(), source })?.len();
+        if size > MAX_IMPORT_BYTES {
+            return Err(refused(format!("{size} bytes, more than {MAX_IMPORT_BYTES}")));
+        }
+        let incoming: RoutesFile = read_versioned(path)
+            .map_err(|e| refused(e.to_string()))?
+            .ok_or_else(|| refused("written by a newer deskhelper".into()))?;
+        for route in &incoming.routes {
+            route.validate().map_err(|e| refused(format!("route {}: {e}", route.route_id)))?;
+        }
+        let mut file = self.load()?;
+        let mut report = ImportReport { added: 0, kept: 0 };
+        for route in incoming.routes {
+            if file.routes.iter().any(|r| same(r, &route.goal_kind, &route.route_id)) {
+                report.kept += 1;
+            } else {
+                file.routes.push(route);
+                report.added += 1;
+            }
+        }
+        if report.added > 0 {
+            self.save(&file)?;
+        }
+        tracing::info!(added = report.added, kept = report.kept, "routes imported");
+        Ok(report)
     }
 
     /// Adds one failure; a route that was never stored is ignored.

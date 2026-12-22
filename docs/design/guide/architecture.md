@@ -1546,7 +1546,7 @@ sequenceDiagram
     end
 ```
 
-Caption: routes move only by a file the person handles. **An imported route keeps its own score and is merged by `route_id`.**
+Caption: routes move only by a file the person handles. **An imported route keeps its own score and is merged by `goal_kind` and `route_id`; a route already stored is kept as it is.**
 
 ### Resume an interrupted task
 

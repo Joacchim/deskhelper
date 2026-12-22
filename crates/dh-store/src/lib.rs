@@ -11,6 +11,6 @@ mod settings;
 pub use error::Error;
 pub use json::{read_versioned, write_atomic, write_versioned};
 pub use prune::{prune_dated, RETENTION_DAYS};
-pub use routes::{rank, RouteStore, RoutesFile, ROUTES_FILE};
+pub use routes::{rank, ImportReport, RouteStore, RoutesFile, MAX_IMPORT_BYTES, ROUTES_FILE};
 pub use session_log::SessionLog;
 pub use settings::{remove_provider, Settings, CONFIG_FILE, PROFILE_FILE};
