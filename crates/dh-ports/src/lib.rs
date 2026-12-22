@@ -6,6 +6,7 @@ mod clock;
 mod error;
 #[cfg(feature = "fakes")]
 pub mod fakes;
+mod model;
 mod screen;
 mod system;
 mod update;
@@ -13,6 +14,9 @@ mod update;
 pub use captions::Captions;
 pub use clock::{Clock, SystemClock};
 pub use error::PortError;
+pub use model::{
+    Audio, ChatMessage, ChatReply, ChatRequest, ChatRole, KeyStore, ModelTransport, Part, Secret, SpeechIn, SpeechOut,
+};
 pub use screen::{BoxDrawer, Hit, ScreenReader};
 pub use system::{Cert, FileTrust, ProgramControl, RootCert, SessionId, Signer, Thumbprint, TrustStore};
 pub use update::{Asset, FeedRelease, UpdateFeed};

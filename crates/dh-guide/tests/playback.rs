@@ -21,6 +21,7 @@ fn el(id: u32, name: &str, t: ControlType, rect: [i32; 4]) -> Element {
         enabled: true,
         offscreen: false,
         is_password: t == ControlType::Edit && name == "Password",
+        editable: false,
         filled: if t == ControlType::Edit { Filled::True } else { Filled::Unknown },
         parent: None,
     }

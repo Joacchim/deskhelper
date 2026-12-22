@@ -11,6 +11,7 @@ serde_json.workspace = true
 semver.workspace = true
 thiserror.workspace = true
 regex.workspace = true
+dh-text.workspace = true
 
 [lints]
 workspace = true

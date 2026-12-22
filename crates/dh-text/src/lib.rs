@@ -38,6 +38,21 @@ text_keys! {
     RouteFailed => "route_failed",
     StuckNoted => "stuck_noted",
     OffPcPressDone => "off_pc_press_done",
+    WarnGiftCard => "warn_gift_card",
+    WarnCrypto => "warn_crypto",
+    WarnPhoneOnScreen => "warn_phone_on_screen",
+    WarnPaymentOutsideGoal => "warn_payment_outside_goal",
+    RemoteWhoAsked => "remote_who_asked",
+    RemoteHelperReminder => "remote_helper_reminder",
+    WarnRemoteScam => "warn_remote_scam",
+    WarnRemoteUnsure => "warn_remote_unsure",
+    AdminExpected => "admin_expected",
+    AdminUnexpected => "admin_unexpected",
+    InstallVerified => "install_verified",
+    InstallUnverified => "install_unverified",
+    AskHelperFirst => "ask_helper_first",
+    AskHelperNone => "ask_helper_none",
+    GoOnAnyway => "go_on_anyway",
 }
 
 fn catalogue() -> &'static HashMap<String, String> {
@@ -49,6 +64,15 @@ fn catalogue() -> &'static HashMap<String, String> {
 /// which the catalogue test forbids.
 pub fn fr(key: TextKey) -> &'static str {
     catalogue().get(key.key()).map(String::as_str).unwrap_or(key.key())
+}
+
+/// The sentence for `key` with each `{name}` replaced by its value.
+pub fn fr_with(key: TextKey, values: &[(&str, &str)]) -> String {
+    let mut text = fr(key).to_string();
+    for (name, value) in values {
+        text = text.replace(&format!("{{{name}}}"), value);
+    }
+    text
 }
 
 /// Every key the catalogue file holds, for the completeness test.

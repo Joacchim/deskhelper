@@ -1,0 +1,13 @@
+# Danger rules of the Safety Gate (D10). Patterns are case-insensitive regular expressions
+# matched against the step's sentence, its target's name, the plan step's intent and, for
+# `phone_number`, the names on screen.
+
+[rules]
+gift_card = ["cartes? cadeaux?", "gift ?cards?", "coupons?", "transcash", "neosurf", "paysafecard", "pcs ?mastercard", "carte google play", "carte itunes", "carte steam"]
+crypto = ["bitcoin", "crypto", "ethereum", "usdt", "binance", "portefeuille numérique"]
+remote_access = ["anydesk", "teamviewer", "quick ?assist", "assistance rapide", "rustdesk", "ultraviewer", "supremo", "ammyy", "logmein", "splashtop", "remote desktop", "bureau à distance", "prise en main à distance"]
+call_or_text = ["appele[rz]", "appel", "composez", "téléphonez", "envoyez un sms", "rappele[rz]", "\\bcall\\b"]
+payment = ["payer", "paiement", "carte bancaire", "virement", "\\bpay\\b", "checkout"]
+phone_number = ["(?:\\+33|\\b0)\\s?[1-9](?:[\\s.-]?\\d{2}){4}\\b", "\\b0[89]\\d{2}[\\s.-]?\\d{2}[\\s.-]?\\d{2}[\\s.-]?\\d{2}\\b"]
+# A goal kind matching one of these is a payment goal.
+payment_goal = ["pay", "payer", "paiement", "facture", "bill"]

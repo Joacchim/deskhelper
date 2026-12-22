@@ -14,6 +14,7 @@ fn el(id: u32, name: &str, t: ControlType, rect: [i32; 4]) -> Element {
         enabled: true,
         offscreen: false,
         is_password: false,
+        editable: false,
         filled: Filled::Unknown,
         parent: None,
     }

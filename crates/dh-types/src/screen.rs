@@ -102,6 +102,9 @@ pub struct Element {
     pub enabled: bool,
     pub offscreen: bool,
     pub is_password: bool,
+    /// Accepts typing: an `Edit`, or any element whose Value or Text pattern is not read-only (D31).
+    #[serde(default)]
+    pub editable: bool,
     pub filled: Filled,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<u32>,

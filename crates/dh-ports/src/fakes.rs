@@ -266,6 +266,7 @@ impl crate::ScreenReader for FakeScreen {
                     enabled: true,
                     offscreen: false,
                     is_password: false,
+                    editable: false,
                     filled: dh_types::Filled::Unknown,
                     parent: None,
                 };
@@ -310,5 +311,89 @@ impl crate::Captions for RecordingCaptions {
     fn show(&mut self, text: &str) -> PortResult<()> {
         self.shown.push(text.to_string());
         Ok(())
+    }
+}
+
+/// A model whose replies are queued per request kind; every request is recorded.
+#[derive(Default)]
+pub struct ScriptedModel {
+    pub replies: Mutex<BTreeMap<&'static str, std::collections::VecDeque<String>>>,
+    pub requests: Mutex<Vec<crate::ChatRequest>>,
+    pub transcript: Option<String>,
+}
+
+impl ScriptedModel {
+    pub fn reply(&self, kind: &'static str, text: impl Into<String>) {
+        if let Ok(mut r) = self.replies.lock() {
+            r.entry(kind).or_default().push_back(text.into());
+        }
+    }
+    pub fn requests(&self) -> Vec<crate::ChatRequest> {
+        self.requests.lock().map(|r| r.clone()).unwrap_or_default()
+    }
+}
+
+impl crate::ModelTransport for ScriptedModel {
+    fn chat(&self, request: &crate::ChatRequest) -> PortResult<crate::ChatReply> {
+        if let Ok(mut r) = self.requests.lock() {
+            r.push(request.clone());
+        }
+        let text = self.replies.lock().ok().and_then(|mut r| r.get_mut(request.kind).and_then(|q| q.pop_front()));
+        text.map(|text| crate::ChatReply { text })
+            .ok_or_else(|| PortError::new("ModelTransport", false, format!("no scripted reply for {}", request.kind)))
+    }
+    fn transcribe(&self, _model: &str, _audio: &crate::Audio) -> PortResult<String> {
+        self.transcript.clone().ok_or_else(|| PortError::new("ModelTransport", false, "no transcript"))
+    }
+    fn speech(&self, _model: &str, _text: &str) -> PortResult<crate::Audio> {
+        Ok(crate::Audio { mime: "audio/wav".into(), bytes: vec![0; 16] })
+    }
+}
+
+/// Keys in memory.
+#[derive(Default)]
+pub struct MemoryKeys {
+    pub keys: BTreeMap<String, crate::Secret>,
+}
+
+impl crate::KeyStore for MemoryKeys {
+    fn get(&self, provider: &str) -> PortResult<Option<crate::Secret>> {
+        Ok(self.keys.get(provider).cloned())
+    }
+    fn set(&mut self, provider: &str, key: crate::Secret) -> PortResult<()> {
+        self.keys.insert(provider.to_string(), key);
+        Ok(())
+    }
+    fn delete(&mut self, provider: &str) -> PortResult<()> {
+        self.keys.remove(provider);
+        Ok(())
+    }
+}
+
+/// Records what was spoken.
+#[derive(Debug, Default)]
+pub struct RecordingSpeech {
+    pub spoken: Vec<String>,
+}
+
+impl crate::SpeechOut for RecordingSpeech {
+    fn speak(&mut self, text: &str) -> PortResult<()> {
+        self.spoken.push(text.to_string());
+        Ok(())
+    }
+    fn stop(&mut self) -> PortResult<()> {
+        Ok(())
+    }
+}
+
+/// Returns queued answers, then silence.
+#[derive(Debug, Default)]
+pub struct ScriptedListener {
+    pub answers: std::collections::VecDeque<String>,
+}
+
+impl crate::SpeechIn for ScriptedListener {
+    fn listen(&mut self, _timeout: Duration) -> PortResult<Option<String>> {
+        Ok(self.answers.pop_front())
     }
 }

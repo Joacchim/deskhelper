@@ -221,6 +221,7 @@ Published by the Observer.
 | `enabled` | bool, required | |
 | `offscreen` | bool, required | UI Automation's own flag. |
 | `is_password` | bool, required | `IsPassword` property. |
+| `editable` | bool | Accepts typing: an `Edit`, or an element whose Value or Text pattern is not read-only, such as a rich-text editor (D31). |
 | `filled` | `true` \| `false` \| `unknown`, required | Whether the field holds text, for editable elements (D29). Never the text. |
 | `parent` | u32 | `ref` of the parent element. |
 

@@ -8,6 +8,9 @@ members = [
     "crates/dh-store",
     "crates/dh-update",
     "crates/dh-check",
+    "crates/dh-redact",
+    "crates/dh-safety",
+    "crates/dh-model",
     "xtask",
 ]
 
@@ -26,6 +29,9 @@ dh-guide = { path = "crates/dh-guide" }
 dh-store = { path = "crates/dh-store" }
 dh-update = { path = "crates/dh-update" }
 dh-check = { path = "crates/dh-check" }
+dh-redact = { path = "crates/dh-redact" }
+dh-safety = { path = "crates/dh-safety" }
+dh-model = { path = "crates/dh-model" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -38,6 +44,8 @@ sha2 = "0.10"
 hex = "0.4"
 tempfile = "3"
 regex = "1"
+png = "0.17"
+base64 = "0.22"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
