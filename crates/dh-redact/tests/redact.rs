@@ -25,6 +25,7 @@ fn snap(elements: Vec<Element>, unreadable: u32) -> Snapshot {
         windows_build: 26100,
         window_title: "w".into(),
         process_name: "p".into(),
+        process_elevated: false,
         elements,
         unreadable,
     }

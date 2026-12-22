@@ -4,5 +4,6 @@
 mod rules;
 mod step;
 
+pub use dh_types::InstallFacts;
 pub use rules::{RuleSet, RulesError};
-pub use step::{install_verified, InstallFacts, RemoteAsker, StepFacts};
+pub use step::{install_verified, RemoteAsker, StepFacts};

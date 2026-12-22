@@ -1,25 +1,39 @@
-use dh_check::{before_check, box_visible, resolve, Before, Resolved, RevealHint, WatchState, Watcher};
+use dh_check::{RevealHint, Watcher};
+use dh_model::{GoalTurn, Turn};
 use dh_ports::Hit;
+use dh_safety::{RemoteAsker, RuleSet};
 use dh_text::TextKey;
-use dh_types::{Element, LearnedRoute, LearnedStep, LogEvent, Point, Snapshot, StepKind};
+use dh_types::{
+    Element, Expectation, InstallFacts, InstallTarget, LearnedRoute, LearnedStep, LogEvent, PictureHint, Point,
+    Profile, Rect, Route, RoutePlan, RouteProposal, Selector, Snapshot, StepProposal,
+};
 
-/// Refused checks of one step that fail the route (D19).
+/// Refused proposals or checks of one step that fail the route; a replan counts as one (D19).
 pub const MAX_REFUSALS: u32 = 3;
 /// Steps in a row the person confirmed but the checker did not, that fail the route (D19).
 pub const MAX_UNCONFIRMED_IN_ROW: u32 = 2;
+/// Silences in a row after which a question is dropped.
+pub(crate) const MAX_SILENCES: u32 = 2;
 
 /// Delay between observations while the box is shown (D14).
-const TICK_MS: u64 = 150;
+pub(crate) const TICK_MS: u64 = 150;
 /// Delay before looking again at a hidden target.
-const HIDDEN_RETRY_MS: u64 = 500;
+pub(crate) const HIDDEN_RETRY_MS: u64 = 500;
 /// Delay before looking again after a refused check or a failed read.
-const RETRY_MS: u64 = 1_000;
+pub(crate) const RETRY_MS: u64 = 1_000;
+/// Delay before asking again after a reveal step.
+pub(crate) const REVEAL_WAIT_MS: u64 = 3_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Idle,
+    AskingGoal,
+    ConfirmingGoal,
+    ChoosingRoute,
+    Planning,
     Guiding,
     AskingDidItWork,
+    Warning,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,16 +50,40 @@ pub enum Button {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     HelpPressed,
-    RouteStarted { route: LearnedRoute },
-    Observed { snapshot: Snapshot, hit: Option<Hit>, now_ms: u64 },
+    /// A written step list or a learned route starts directly (M2 scenarios).
+    RouteStarted {
+        route: LearnedRoute,
+    },
+    /// What the person said or typed; `None` is silence.
+    Heard(Option<String>),
+    Observed {
+        snapshot: Snapshot,
+        hit: Option<Hit>,
+        now_ms: u64,
+    },
     ObserveFailed,
-    Pressed { button: Button, now_ms: u64 },
+    Pressed {
+        button: Button,
+        now_ms: u64,
+    },
+    GoalTurned(GoalTurn),
+    RoutesProposed(RouteProposal),
+    Planned(RoutePlan),
+    /// The model's step, with the snapshot it was proposed against.
+    StepProposed {
+        proposal: StepProposal,
+        snapshot: Snapshot,
+    },
+    /// The model could not be reached, or replied malformed twice.
+    ModelFailed,
+    InstallInspected(InstallFacts),
 }
 
-/// A sentence for the person: from the catalogue, or written in the route.
+/// A sentence for the person: from the catalogue, filled in, or written by the model or a route.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Text {
     Key(TextKey),
+    Filled(TextKey, Vec<(&'static str, String)>),
     Free(String),
 }
 
@@ -53,69 +91,177 @@ pub enum Text {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Say(Text),
+    /// Wait for the person's answer, spoken or typed.
+    Listen,
     /// Take a snapshot after `after_ms`, and hit-test `probe` when given.
     Observe {
         probe: Option<Point>,
         after_ms: u64,
     },
     ShowBox {
-        rect: dh_types::Rect,
+        rect: Rect,
         label: String,
     },
     HideBox,
+    ShowPicture(PictureHint),
     Log {
         event: LogEvent,
         text: String,
         route_id: Option<String>,
     },
+    AskGoal(Vec<Turn>),
+    AskRoutes {
+        goal: String,
+        goal_kind: String,
+    },
+    /// Take a snapshot and ask for the route's plan against it.
+    AskPlan {
+        goal: String,
+        route: Route,
+    },
+    /// Take a snapshot, capture and redact it, and ask for the plan step's proposal.
+    AskStep {
+        goal: String,
+        plan: RoutePlan,
+        index: usize,
+        refused: Option<String>,
+        unmask: Option<Rect>,
+    },
+    InspectInstall(InstallTarget),
+    SaveRoute(LearnedRoute),
+    RecordFailure(String),
+}
+
+/// What a warning or question waits for the person to answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Waiting {
+    /// D25: is this unexpected administrator change needed for the goal?
+    AdminNeeded,
+    /// D25: the person did not know; go on anyway?
+    AdminGoOn,
+    /// D27: who asked for the remote-access tool?
+    RemoteWho,
+    /// D10, D26, D27: a warned step; go on anyway?
+    DangerGoOn,
+    /// D31: is there personal information in the area to read?
+    PersonalInfo,
+    /// The plan is announced; shall we start?
+    StartPlan,
+}
+
+/// A step resolved to a target but not shown yet.
+#[derive(Debug, Clone)]
+pub(crate) struct Pending {
+    pub selector: Selector,
+    pub expect: Expectation,
+    pub say: String,
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug)]
-struct Shown {
-    target: Element,
-    window_title: String,
-    watcher: Watcher,
-    box_on: bool,
-    said_covered: bool,
+pub(crate) struct Shown {
+    pub target: Element,
+    pub window_title: String,
+    pub watcher: Watcher,
+    pub box_on: bool,
+    pub said_covered: bool,
 }
 
-#[derive(Debug)]
-struct Session {
-    route: LearnedRoute,
-    step: usize,
-    refusals: u32,
-    unconfirmed_in_row: u32,
-    shown: Option<Shown>,
-    last_hint: Option<RevealHint>,
-    person_says_done: bool,
+/// One session, from the help button to the goal.
+#[derive(Debug, Default)]
+pub(crate) struct Session {
+    pub conversation: Vec<Turn>,
+    pub silences: u32,
+    pub goal: Option<(String, String)>,
+    pub routes: Vec<Route>,
+    pub failed_routes: Vec<String>,
+    pub route: Option<Route>,
+    pub plan: Option<RoutePlan>,
+    pub learned: Option<LearnedRoute>,
+    pub step: usize,
+    pub refusals: u32,
+    pub unconfirmed_in_row: u32,
+    pub last_snapshot: Option<Snapshot>,
+    pub pending: Option<Pending>,
+    pub shown: Option<Shown>,
+    pub last_hint: Option<RevealHint>,
+    pub person_says_done: bool,
+    pub off_pc_waiting: bool,
+    pub reveal_waiting: bool,
+    pub admin_confirmed: bool,
+    pub remote_asker: Option<RemoteAsker>,
+    pub unmask: Option<Rect>,
+    pub reads_asked: bool,
+    pub install_facts: Option<InstallFacts>,
+    pub waiting: Option<Waiting>,
+    pub overridden: bool,
+    /// A target that passed the Step Checker and waits for the Safety Gate or the person.
+    pub staged: Option<(Snapshot, Element)>,
+    pub confirmed_steps: Vec<LearnedStep>,
 }
 
-#[derive(Debug)]
+impl Session {
+    pub fn goal_text(&self) -> String {
+        self.goal.as_ref().map(|g| g.0.clone()).unwrap_or_default()
+    }
+    pub fn goal_kind(&self) -> String {
+        self.goal
+            .as_ref()
+            .map(|g| g.1.clone())
+            .or_else(|| self.learned.as_ref().map(|l| l.goal_kind.clone()))
+            .unwrap_or_default()
+    }
+    pub fn route_id(&self) -> Option<String> {
+        self.route.as_ref().map(|r| r.id.clone()).or_else(|| self.learned.as_ref().map(|l| l.route_id.clone()))
+    }
+    /// Resets everything that belongs to one step.
+    pub fn new_step(&mut self) {
+        self.refusals = 0;
+        self.pending = None;
+        self.shown = None;
+        self.last_hint = None;
+        self.person_says_done = false;
+        self.off_pc_waiting = false;
+        self.reveal_waiting = false;
+        self.remote_asker = None;
+        self.unmask = None;
+        self.reads_asked = false;
+        self.install_facts = None;
+        self.overridden = false;
+        self.staged = None;
+    }
+}
+
 pub struct Guide {
-    state: State,
-    session: Option<Session>,
+    pub(crate) state: State,
+    pub(crate) session: Option<Session>,
+    pub(crate) profile: Profile,
+    pub(crate) rules: Option<RuleSet>,
+    /// A provider is set up, so a session can ask the model.
+    pub(crate) model_ready: bool,
+}
+
+impl std::fmt::Debug for Guide {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Guide").field("state", &self.state).field("model_ready", &self.model_ready).finish()
+    }
 }
 
 impl Default for Guide {
     fn default() -> Self {
-        Self { state: State::Idle, session: None }
+        Self::new(Profile::default(), false)
     }
 }
 
-fn hint_text(hint: RevealHint) -> TextKey {
-    match hint {
-        RevealHint::BringForward => TextKey::RevealBringForward,
-        RevealHint::Scroll => TextKey::RevealScroll,
-        RevealHint::OpenMenu => TextKey::RevealOpenMenu,
-        RevealHint::Widen => TextKey::RevealWiden,
-    }
-}
-
-fn say(key: TextKey) -> Command {
+pub(crate) fn say(key: TextKey) -> Command {
     Command::Say(Text::Key(key))
 }
 
 impl Guide {
+    pub fn new(profile: Profile, model_ready: bool) -> Self {
+        Self { state: State::Idle, session: None, profile, rules: RuleSet::shipped().ok(), model_ready }
+    }
+
     pub fn state(&self) -> State {
         self.state
     }
@@ -130,290 +276,75 @@ impl Guide {
         self.session.as_ref().map(|s| s.step)
     }
 
-    pub fn handle(&mut self, event: Event) -> Vec<Command> {
-        match (self.state, event) {
-            (State::Idle, Event::HelpPressed) => vec![say(TextKey::HelpNotYet)],
-            (State::Idle, Event::RouteStarted { route }) => self.start(route),
-            (State::Guiding, Event::Observed { snapshot, hit, now_ms }) => self.observed(snapshot, hit, now_ms),
-            (State::Guiding, Event::ObserveFailed) => vec![Command::Observe { probe: None, after_ms: RETRY_MS }],
-            (State::Guiding, Event::Pressed { button, .. }) => self.pressed_guiding(button),
-            (State::AskingDidItWork, Event::Pressed { button, now_ms }) => self.answered(button, now_ms),
-            _ => Vec::new(),
-        }
+    pub(crate) fn log(&self, event: LogEvent, text: impl Into<String>) -> Command {
+        Command::Log { event, text: text.into(), route_id: self.session.as_ref().and_then(Session::route_id) }
     }
 
-    fn start(&mut self, route: LearnedRoute) -> Vec<Command> {
-        let mut out = vec![
-            Command::Log { event: LogEvent::Goal, text: route.goal_kind.clone(), route_id: None },
-            Command::Log {
-                event: LogEvent::RouteChosen,
-                text: route.app_key.clone(),
-                route_id: Some(route.route_id.clone()),
-            },
-        ];
-        self.session = Some(Session {
-            route,
-            step: 0,
-            refusals: 0,
-            unconfirmed_in_row: 0,
-            shown: None,
-            last_hint: None,
-            person_says_done: false,
-        });
-        self.state = State::Guiding;
-        out.extend(self.enter_step());
-        out
-    }
-
-    fn current(&self) -> Option<(&Session, &LearnedStep)> {
-        let s = self.session.as_ref()?;
-        Some((s, s.route.steps.get(s.step)?))
-    }
-
-    fn route_id(&self) -> Option<String> {
-        self.session.as_ref().map(|s| s.route.route_id.clone())
-    }
-
-    fn log(&self, event: LogEvent, text: impl Into<String>) -> Command {
-        Command::Log { event, text: text.into(), route_id: self.route_id() }
-    }
-
-    fn enter_step(&mut self) -> Vec<Command> {
-        let Some((_, step)) = self.current() else { return self.finish() };
-        let step = step.clone();
-        if let Some(s) = self.session.as_mut() {
-            s.refusals = 0;
-            s.shown = None;
-            s.last_hint = None;
-            s.person_says_done = false;
-        }
-        match step.kind {
-            StepKind::OnPc => vec![Command::Observe { probe: None, after_ms: 0 }],
-            StepKind::OffPc => vec![
-                Command::Say(Text::Free(step.say.clone())),
-                say(TextKey::OffPcPressDone),
-                self.log(LogEvent::StepShown, step.say),
-            ],
-        }
-    }
-
-    fn next_step(&mut self, confirmed: bool) -> Vec<Command> {
-        let Some((_, step)) = self.current() else { return self.finish() };
-        let said = step.say.clone();
-        let mut out = Vec::new();
-        if self.session.as_ref().is_some_and(|s| s.shown.as_ref().is_some_and(|sh| sh.box_on)) {
-            out.push(Command::HideBox);
-        }
-        if confirmed {
-            out.push(self.log(LogEvent::StepDone, said));
-        } else {
-            out.push(self.log(LogEvent::StepUnconfirmed, said));
-        }
-        let Some(s) = self.session.as_mut() else { return out };
-        s.unconfirmed_in_row = if confirmed { 0 } else { s.unconfirmed_in_row + 1 };
-        if s.unconfirmed_in_row >= MAX_UNCONFIRMED_IN_ROW {
-            out.extend(self.fail());
-            return out;
-        }
-        s.step += 1;
-        self.state = State::Guiding;
-        out.extend(self.enter_step());
-        out
-    }
-
-    fn finish(&mut self) -> Vec<Command> {
-        let out = vec![say(TextKey::GoalReached), self.log(LogEvent::SessionEnd, "goal_reached")];
-        self.reset();
-        out
-    }
-
-    fn fail(&mut self) -> Vec<Command> {
-        let mut out = Vec::new();
-        if self.session.as_ref().is_some_and(|s| s.shown.as_ref().is_some_and(|sh| sh.box_on)) {
-            out.push(Command::HideBox);
-        }
-        let step = self.session.as_ref().map_or(0, |s| s.step);
-        out.push(say(TextKey::RouteFailed));
-        out.push(self.log(LogEvent::RouteFailed, format!("step {step}")));
-        out.push(self.log(LogEvent::SessionEnd, "route_failed"));
-        self.reset();
-        out
-    }
-
-    fn reset(&mut self) {
+    pub(crate) fn end(&mut self) {
         self.session = None;
         self.state = State::Idle;
     }
 
-    fn refuse(&mut self) -> Vec<Command> {
-        let Some(s) = self.session.as_mut() else { return Vec::new() };
-        s.refusals += 1;
-        s.shown = None;
-        if s.refusals >= MAX_REFUSALS {
-            return self.fail();
-        }
-        vec![Command::Observe { probe: None, after_ms: RETRY_MS }]
-    }
-
-    fn observed(&mut self, snapshot: Snapshot, hit: Option<Hit>, now_ms: u64) -> Vec<Command> {
-        let Some((session, step)) = self.current() else { return Vec::new() };
-        if step.kind == StepKind::OffPc {
-            return Vec::new();
-        }
-        let (Some(selector), Some(expect)) = (step.target.clone(), step.expect.clone()) else {
-            return self.refuse();
-        };
-        let said = step.say.clone();
-        if session.shown.is_none() {
-            return self.check_before(&selector, expect, said, snapshot, hit, now_ms);
-        }
-        self.watch(&selector, snapshot, hit, now_ms)
-    }
-
-    fn check_before(
-        &mut self,
-        selector: &dh_types::Selector,
-        expect: dh_types::Expectation,
-        said: String,
-        snapshot: Snapshot,
-        hit: Option<Hit>,
-        now_ms: u64,
-    ) -> Vec<Command> {
-        match before_check(selector, &snapshot, hit.as_ref()) {
-            Before::Valid { target, needs_probe: true } => {
-                vec![Command::Observe { probe: Some(target.rect.centre()), after_ms: 0 }]
-            }
-            Before::Valid { target, needs_probe: false } => {
-                let rect = target.rect;
-                let centre = rect.centre();
-                let window_title = snapshot.window_title.clone();
-                let watcher = Watcher::new(snapshot, expect, now_ms);
-                let log = self.log(LogEvent::StepShown, said.clone());
-                if let Some(s) = self.session.as_mut() {
-                    s.shown = Some(Shown { target, window_title, watcher, box_on: true, said_covered: false });
-                    s.last_hint = None;
-                }
-                vec![
-                    Command::ShowBox { rect, label: said.clone() },
-                    Command::Say(Text::Free(said)),
-                    log,
-                    Command::Observe { probe: Some(centre), after_ms: TICK_MS },
-                ]
-            }
-            Before::Hidden(hint) => {
-                let mut out = Vec::new();
-                if let Some(s) = self.session.as_mut() {
-                    if s.last_hint != Some(hint) {
-                        s.last_hint = Some(hint);
-                        out.push(say(hint_text(hint)));
-                    }
-                }
-                out.push(Command::Observe { probe: None, after_ms: HIDDEN_RETRY_MS });
-                out
-            }
-            Before::Refused(reason) => {
-                tracing::info!(?reason, "step check refused");
-                self.refuse()
-            }
+    pub fn handle(&mut self, event: Event) -> Vec<Command> {
+        use State as S;
+        match (self.state, event) {
+            (S::Idle, Event::HelpPressed) if self.model_ready => self.start_goal(),
+            (S::Idle, Event::HelpPressed) => vec![say(TextKey::HelpNotYet)],
+            (S::Idle, Event::RouteStarted { route }) => self.start_learned(route),
+            (S::AskingGoal, Event::Heard(text)) => self.goal_heard(text),
+            (S::AskingGoal, Event::GoalTurned(turn)) => self.goal_turned(turn),
+            (S::ConfirmingGoal, Event::Heard(text)) => self.goal_confirmed(text),
+            (S::ConfirmingGoal | S::Planning | S::Warning, Event::Pressed { button, .. }) => self.answer_button(button),
+            (S::ChoosingRoute, Event::RoutesProposed(p)) => self.routes_proposed(p),
+            (S::Planning, Event::Planned(plan)) => self.planned(plan),
+            (S::Planning, Event::Heard(text)) => self.plan_answer(text),
+            (S::Warning, Event::Heard(text)) => self.warning_answer(text),
+            (S::Warning | S::Guiding, Event::InstallInspected(facts)) => self.install_inspected(facts),
+            (S::Guiding, Event::Observed { snapshot, hit, now_ms }) => self.observed(snapshot, hit, now_ms),
+            (S::Guiding, Event::ObserveFailed) => vec![Command::Observe { probe: None, after_ms: RETRY_MS }],
+            (S::Guiding, Event::StepProposed { proposal, snapshot }) => self.step_proposed(proposal, snapshot),
+            (S::Guiding, Event::Pressed { button, .. }) => self.pressed_guiding(button),
+            (S::Guiding, Event::Heard(Some(text))) => match crate::answer::command(&text) {
+                Some(button) => self.pressed_guiding(button),
+                None => Vec::new(),
+            },
+            (S::AskingDidItWork, Event::Pressed { button, now_ms }) => self.answered(button, now_ms),
+            (S::AskingDidItWork, Event::Heard(text)) => self.did_it_work_heard(text),
+            (S::AskingGoal | S::ChoosingRoute | S::Planning | S::Guiding, Event::ModelFailed) => self.model_failed(),
+            _ => Vec::new(),
         }
     }
 
-    fn watch(
-        &mut self,
-        selector: &dh_types::Selector,
-        snapshot: Snapshot,
-        hit: Option<Hit>,
-        now_ms: u64,
-    ) -> Vec<Command> {
-        let Some(s) = self.session.as_mut() else { return Vec::new() };
-        let Some(shown) = s.shown.as_mut() else { return Vec::new() };
-        let mut out = Vec::new();
-        if let Resolved::Target(t) = resolve(selector, &snapshot) {
-            shown.target = t.clone();
+    fn model_failed(&mut self) -> Vec<Command> {
+        if self.state == State::Guiding {
+            // A second malformed step reply counts as a refused proposal (D19).
+            return self.refuse("the reply was malformed");
         }
-        let probe = Some(shown.target.rect.centre());
-        let state = shown.watcher.observe(&snapshot, now_ms);
-        let person_says_done = std::mem::take(&mut s.person_says_done);
-        match state {
-            WatchState::Done => return self.next_step(true),
-            WatchState::NotTestable => {
-                tracing::info!("expected change appeared by itself, step not testable");
-                if shown.box_on {
-                    out.push(Command::HideBox);
-                }
-                out.extend(self.refuse());
-                return out;
-            }
-            WatchState::TimedOut => return self.ask_did_it_work(),
-            WatchState::Waiting if person_says_done => return self.ask_did_it_work(),
-            WatchState::Waiting => {}
-        }
-        let visible = box_visible(&shown.target, &shown.window_title, hit.as_ref());
-        let covered = hit.as_ref().is_some_and(|h| h.window_title != shown.window_title);
-        if visible && !shown.box_on {
-            shown.box_on = true;
-            shown.said_covered = false;
-            out.push(Command::ShowBox { rect: shown.target.rect, label: String::new() });
-        } else if !visible && shown.box_on {
-            shown.box_on = false;
-            out.push(Command::HideBox);
-            if covered && !shown.said_covered {
-                shown.said_covered = true;
-                out.push(say(TextKey::RevealBringForward));
-            }
-        }
-        out.push(Command::Observe { probe, after_ms: TICK_MS });
+        let out = vec![say(TextKey::ModelUnavailable), self.log(LogEvent::SessionEnd, "model_unavailable")];
+        self.end();
         out
     }
 
-    fn ask_did_it_work(&mut self) -> Vec<Command> {
-        self.state = State::AskingDidItWork;
-        vec![say(TextKey::DidItWork)]
+    /// Buttons answer questions like spoken words.
+    fn answer_button(&mut self, button: Button) -> Vec<Command> {
+        let word = match button {
+            Button::Yes | Button::Done => "oui",
+            Button::No => "non",
+            Button::Stuck => "je ne sais pas",
+            Button::Repeat => return self.repeat_question(),
+        };
+        self.handle(Event::Heard(Some(word.to_string())))
     }
 
-    fn pressed_guiding(&mut self, button: Button) -> Vec<Command> {
-        let Some((session, step)) = self.current() else { return Vec::new() };
-        let on_pc = step.kind == StepKind::OnPc;
-        let said = step.say.clone();
-        let hint = session.last_hint;
-        match button {
-            Button::Done if !on_pc => self.next_step(true),
-            Button::Done => {
-                if let Some(s) = self.session.as_mut() {
-                    s.person_says_done = s.shown.is_some();
-                }
-                Vec::new()
-            }
-            Button::Repeat => match hint {
-                Some(h) if on_pc && session.shown.is_none() => vec![say(hint_text(h))],
-                _ => vec![Command::Say(Text::Free(said))],
-            },
-            Button::Stuck => vec![say(TextKey::StuckNoted)],
-            Button::Yes | Button::No => Vec::new(),
-        }
-    }
-
-    fn answered(&mut self, button: Button, now_ms: u64) -> Vec<Command> {
-        match button {
-            Button::Yes => self.next_step(false),
-            Button::No => {
-                let Some((_, step)) = self.current() else { return Vec::new() };
-                let said = step.say.clone();
-                let Some(s) = self.session.as_mut() else { return Vec::new() };
-                self.state = State::Guiding;
-                match s.shown.as_mut() {
-                    Some(shown) => {
-                        shown.watcher.restart(now_ms);
-                        vec![
-                            Command::Say(Text::Free(said)),
-                            Command::Observe { probe: Some(shown.target.rect.centre()), after_ms: 0 },
-                        ]
-                    }
-                    None => vec![Command::Observe { probe: None, after_ms: 0 }],
-                }
-            }
-            Button::Repeat => vec![say(TextKey::DidItWork)],
-            Button::Done | Button::Stuck => Vec::new(),
-        }
+    fn repeat_question(&self) -> Vec<Command> {
+        let key = match (self.state, self.session.as_ref().and_then(|s| s.waiting)) {
+            (State::ConfirmingGoal, _) => TextKey::IsThatRight,
+            (_, Some(Waiting::AdminNeeded)) => TextKey::AdminUnexpected,
+            (_, Some(Waiting::RemoteWho)) => TextKey::RemoteWhoAsked,
+            (_, Some(Waiting::PersonalInfo)) => TextKey::PersonalInfoQuestion,
+            (_, Some(Waiting::StartPlan)) => TextKey::ShallWeStart,
+            _ => TextKey::GoOnAnyway,
+        };
+        vec![say(key), Command::Listen]
     }
 }

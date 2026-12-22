@@ -24,14 +24,14 @@ Delivers F02, F03, F06, F07, F08, F09, F10, F12, F13, F21, F24, F25, F26.
   - `HttpTransport`: the `ModelTransport` port on the OpenAI-compatible `chat/completions`, `audio/transcriptions` and `audio/speech` routes, through `ureq`.
 - **`dh-guide`:** the full session machine of the architecture's state diagram: `AskingGoal` with at most 3 questions, `ConfirmingGoal`, `ChoosingRoute`, `Planning`, `Guiding` with model-proposed steps checked by the Step Checker and rated by the Safety Gate, `Warning`, `Done`; replans count as refusals (D19).
 - **`dh-store`:** `config.json` and `profile.json` through the versioned store.
-- **`dh-ports`:** `SpeechIn`, `SpeechOut`, `ModelTransport`, `KeyStore`, `ScreenCapture`, `ProcessInfo`, with fakes.
+- **`dh-ports`:** `SpeechIn`, `SpeechOut`, `ModelTransport`, `KeyStore`, `ScreenCapture`, `InstallInspector`, with fakes; the foreground process's elevation arrives in `Snapshot.process_elevated`.
 - **`dh-speech-provider`:** `SpeechIn` and `SpeechOut` on the provider's audio routes.
 
 ### Windows crates
 
 - **`dh-win-speech`:** Windows French voice and recognition.
-- **`dh-win-uia`:** `ScreenCapture`.
-- **`dh-win-system`:** `KeyStore` on Credential Manager, `ProcessInfo`.
+- **`dh-win-uia`:** `ScreenCapture`, and `process_elevated` in each snapshot.
+- **`dh-win-system`:** `KeyStore` on Credential Manager, `InstallInspector`.
 - **`dh-app`, `dh-panel`:** the setup screens (provider list, key, D32's sentence, profile questions), the conversation, the captions, the annotated picture of off-PC steps.
 
 ## Exit criteria

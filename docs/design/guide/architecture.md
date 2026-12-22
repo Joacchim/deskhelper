@@ -235,6 +235,7 @@ Published by the Observer.
 | `windows_build` | u32, required | E.g. 26300. |
 | `window_title` | string, required | Foreground window title. |
 | `process_name` | string, required | E.g. `msedge.exe`. |
+| `process_elevated` | bool | The window's process runs as administrator (D25). |
 | `elements` | [Element], required | Depth-first, capped at 40 levels. |
 | `unreadable` | u32, required | Elements the walk could not read. Above zero, the Redactor blacks out the whole window. |
 
@@ -506,7 +507,7 @@ Caption: adapters depend only on `dh-ports`, never on the core crates. **Replaci
 | `dh-win-uia` | adapter | `ScreenReader`, `ScreenCapture`. | Windows |
 | `dh-win-overlay` | adapter | `BoxDrawer`. | Windows |
 | `dh-win-speech` | adapter | `SpeechIn`, `SpeechOut`. | Windows |
-| `dh-win-system` | adapter | `KeyStore`, `FileTrust`, `ProcessInfo`, `TrustStore`, `ProgramControl`, and the setup hooks' calls: scheduled tasks, folder permissions, the sign-in Run entry. | Windows |
+| `dh-win-system` | adapter | `KeyStore`, `FileTrust`, `InstallInspector`, `TrustStore`, `ProgramControl`, and the setup hooks' calls: scheduled tasks, folder permissions, the sign-in Run entry. | Windows |
 | `dh-panel` | front end | The panel screens. | wasm |
 | `dh-app` | shell | Tauri setup, wiring, Tauri commands and events, single instance, closing for a ready update. | Windows |
 | `dh-update-task` | binary | The Updater: wiring `dh-update` to Windows, and the `register` and `unregister` hooks the installer runs. | Windows |
@@ -525,14 +526,15 @@ Every capability outside the core. Each method returns `Result<T, PortError>`.
 | Trait | Methods | Adapters | Fake |
 |---|---|---|---|
 | `ScreenReader` | `snapshot() -> Snapshot`, `element_at(Point) -> Option<Element>`, `find(&Selector) -> Option<Element>`, `windows_build() -> u32` | `dh-win-uia` | `FakeScreen`: replays `Snapshot` files, scripted changes over time |
-| `ScreenCapture` | `capture_window(WindowId) -> Image` | `dh-win-uia` | `FakeCapture`: fixed image |
+| `ScreenCapture` | `capture_foreground() -> Image` | `dh-win-uia` | `FakeCapture`: fixed image |
+| `InstallInspector` | `inspect(&InstallTarget) -> InstallFacts` | `dh-win-system` (winget, WinVerifyTrust) | `FakeInstalls`: fixed facts |
 | `BoxDrawer` | `show(Rect, &str)`, `hide()` | `dh-win-overlay` | `RecordingBox`: records calls |
+| `Captions` | `show(&str)`, `picture(&PictureHint)` | `dh-app` (the panel) | `RecordingCaptions` |
 | `SpeechOut` | `speak(&str)`, `stop()` | `dh-win-speech`, `dh-speech-provider` | `RecordingSpeech` |
 | `SpeechIn` | `listen(Duration) -> Option<String>` | `dh-win-speech`, `dh-speech-provider` | `ScriptedListener`: returns queued answers |
 | `ModelTransport` | `chat(&ChatRequest) -> ChatReply`, `transcribe(&Audio) -> String`, `speech(&str) -> Audio` | `dh-model` (HTTP through `ureq`) | `ScriptedModel`: replies keyed by request kind |
 | `KeyStore` | `get(provider) -> Option<Secret>`, `set(provider, Secret)`, `delete(provider)` | `dh-win-system` (Credential Manager) | `MemoryKeys` |
 | `FileTrust` | `signer(&Path) -> Option<Signer>`, `sha256(&Path) -> Digest` | `dh-win-system` (WinVerifyTrust) | `FakeTrust` |
-| `ProcessInfo` | `is_elevated(ProcessId) -> bool`, `name(ProcessId) -> String` | `dh-win-system` | `FakeProcesses` |
 | `TrustStore` | `add_root(&Cert)`, `remove_root(&Thumbprint)`, `roots() -> Vec<Thumbprint>` | `dh-win-system` | `MemoryTrust` |
 | `Clock` | `now() -> Instant`, `today() -> Date` | `dh-ports` (system clock) | `ManualClock` |
 | `UpdateFeed` | `releases() -> Vec<FeedRelease>`, `download(&Asset, &Path)` | `dh-update` (GitHub Releases API through `ureq`) | `FakeFeed`: releases and files from a folder |

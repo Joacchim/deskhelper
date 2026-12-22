@@ -57,6 +57,7 @@ pub struct StepRequest<'a> {
 pub struct Gateway<'a> {
     transport: &'a dyn ModelTransport,
     roles: &'a ModelRoles,
+    provider: &'a str,
 }
 
 fn json_object(text: &str) -> &str {
@@ -67,7 +68,13 @@ fn json_object(text: &str) -> &str {
 
 impl<'a> Gateway<'a> {
     pub fn new(transport: &'a dyn ModelTransport, roles: &'a ModelRoles) -> Self {
-        Self { transport, roles }
+        Self { transport, roles, provider: "" }
+    }
+
+    /// Names the provider in the request log.
+    pub fn with_provider(mut self, provider: &'a str) -> Self {
+        self.provider = provider;
+        self
     }
 
     fn model(&self, role: Role) -> Result<String, Error> {
@@ -99,6 +106,7 @@ impl<'a> Gateway<'a> {
                 .and_then(|v| validate(&v).map(|()| v));
             tracing::info!(
                 kind,
+                provider = self.provider,
                 attempt,
                 ms = started.elapsed().as_millis() as u64,
                 ok = parsed.is_ok(),

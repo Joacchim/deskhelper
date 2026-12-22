@@ -11,6 +11,9 @@ dh-types.workspace = true
 dh-ports.workspace = true
 dh-check.workspace = true
 dh-store.workspace = true
+dh-safety.workspace = true
+dh-model.workspace = true
+dh-redact.workspace = true
 time.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
@@ -18,6 +21,7 @@ thiserror.workspace = true
 [dev-dependencies]
 dh-ports = { workspace = true, features = ["fakes"] }
 serde_json.workspace = true
+png.workspace = true
 tempfile.workspace = true
 
 [lints]

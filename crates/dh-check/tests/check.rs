@@ -28,6 +28,7 @@ fn window(width: i32, mut rest: Vec<Element>) -> Snapshot {
         windows_build: 26100,
         window_title: "Pay your bill - Edge".into(),
         process_name: "msedge.exe".into(),
+        process_elevated: false,
         elements,
         unreadable: 0,
     }

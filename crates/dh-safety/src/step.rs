@@ -1,5 +1,5 @@
 use dh_text::TextKey;
-use dh_types::{InstallTarget, PlanStep, Route, RoutePlan, Verdict, VerdictKind};
+use dh_types::{InstallFacts, InstallTarget, PlanStep, Route, RoutePlan, Verdict, VerdictKind};
 
 use crate::RuleSet;
 
@@ -9,17 +9,6 @@ pub enum RemoteAsker {
     RegisteredHelper,
     SomeoneElse,
     Unsure,
-}
-
-/// What the PC found about an installer file (D26).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct InstallFacts {
-    pub from_store: bool,
-    pub sha256: Option<String>,
-    /// Installer digests the winget catalogue lists for the plan's program.
-    pub winget_sha256: Vec<String>,
-    /// Subject of a valid Authenticode signature.
-    pub signer_subject: Option<String>,
 }
 
 /// Whether an installer counts as verified for the program the plan named (D26).

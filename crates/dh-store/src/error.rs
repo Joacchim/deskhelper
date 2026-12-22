@@ -6,4 +6,10 @@ pub enum Error {
     Io { path: PathBuf, source: std::io::Error },
     #[error("{path} is not valid: {source}")]
     Json { path: PathBuf, source: serde_json::Error },
+    #[error("{path} breaks a rule: {source}")]
+    Invalid { path: PathBuf, source: dh_types::Error },
+    #[error(transparent)]
+    Port(#[from] dh_ports::PortError),
+    #[error("provider {0} cannot be removed: {1}")]
+    Provider(String, &'static str),
 }

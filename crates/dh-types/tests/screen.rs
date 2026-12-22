@@ -24,6 +24,7 @@ fn snap(title: &str, elements: Vec<Element>) -> Snapshot {
         windows_build: 26100,
         window_title: title.into(),
         process_name: "msedge.exe".into(),
+        process_elevated: false,
         elements,
         unreadable: 0,
     }

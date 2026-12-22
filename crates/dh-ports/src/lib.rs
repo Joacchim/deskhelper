@@ -17,7 +17,7 @@ pub use error::PortError;
 pub use model::{
     Audio, ChatMessage, ChatReply, ChatRequest, ChatRole, KeyStore, ModelTransport, Part, Secret, SpeechIn, SpeechOut,
 };
-pub use screen::{BoxDrawer, Hit, ScreenReader};
+pub use screen::{BoxDrawer, Hit, InstallInspector, ScreenCapture, ScreenReader};
 pub use system::{Cert, FileTrust, ProgramControl, RootCert, SessionId, Signer, Thumbprint, TrustStore};
 pub use update::{Asset, FeedRelease, UpdateFeed};
 

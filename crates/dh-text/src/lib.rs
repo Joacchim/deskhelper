@@ -53,6 +53,19 @@ text_keys! {
     AskHelperFirst => "ask_helper_first",
     AskHelperNone => "ask_helper_none",
     GoOnAnyway => "go_on_anyway",
+    WhatToDo => "what_to_do",
+    IsThatRight => "is_that_right",
+    WhatExactly => "what_exactly",
+    PlanSteps => "plan_steps",
+    PlanHasAdmin => "plan_has_admin",
+    ShallWeStart => "shall_we_start",
+    NoRouteLeft => "no_route_left",
+    ModelUnavailable => "model_unavailable",
+    Thinking => "thinking",
+    PersonalInfoQuestion => "personal_info_question",
+    ComeBackLater => "come_back_later",
+    DidNotHear => "did_not_hear",
+    StepOf => "step_of",
 }
 
 fn catalogue() -> &'static HashMap<String, String> {

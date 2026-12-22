@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use dh_guide::{Button, ButtonSource, Event, Runner};
+use dh_guide::{Button, Event, Guide, Input, InputSource, Ports, Runner};
 use dh_ports::fakes::{FakeScreen, Frame, ManualClock, RecordingBox, RecordingCaptions};
 use dh_store::SessionLog;
 use dh_text::{fr, TextKey};
@@ -35,6 +35,7 @@ fn page(title: &str, body: Vec<Element>) -> Snapshot {
         windows_build: 26100,
         window_title: title.into(),
         process_name: "msedge.exe".into(),
+        process_elevated: false,
         elements,
         unreadable: 0,
     }
@@ -66,10 +67,10 @@ fn frame(at_ms: u64, snapshot: Snapshot) -> Frame {
 #[derive(Default)]
 struct Scripted(Vec<(u64, Button)>);
 
-impl ButtonSource for Scripted {
-    fn poll(&mut self, now_ms: u64) -> Option<Button> {
+impl InputSource for Scripted {
+    fn poll(&mut self, now_ms: u64) -> Option<Input> {
         let i = self.0.iter().position(|(at, _)| *at <= now_ms)?;
-        Some(self.0.remove(i).1)
+        Some(Input::Button(self.0.remove(i).1))
     }
 }
 
@@ -89,8 +90,21 @@ fn play(route: LearnedRoute, frames: Vec<Frame>, buttons: Vec<(u64, Button)>) ->
     let mut log = SessionLog::new(dir.path());
     let mut buttons = Scripted(buttons);
     {
-        let mut runner =
-            Runner::new(&screen, &mut boxes, &mut captions, &mut log, clock.as_ref(), &mut buttons, "s1".into());
+        let ports = Ports {
+            screen: &screen,
+            capture: None,
+            boxes: &mut boxes,
+            captions: &mut captions,
+            speech_out: None,
+            speech_in: None,
+            inputs: &mut buttons,
+            log: &mut log,
+            clock: clock.as_ref(),
+            model: None,
+            installs: None,
+            provider_id: "test",
+        };
+        let mut runner = Runner::new(Guide::default(), ports, "s1".into());
         runner.run(Event::RouteStarted { route }).unwrap();
         assert!(runner.guide.is_idle());
     }

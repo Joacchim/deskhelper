@@ -1,0 +1,23 @@
+[package]
+name = "dh-speech-provider"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["device"]
+# The microphone and speakers through cpal; without it only the provider logic builds.
+device = ["dep:cpal"]
+
+[dependencies]
+dh-ports.workspace = true
+hound = "3"
+cpal = { version = "0.15", optional = true }
+tracing.workspace = true
+
+[dev-dependencies]
+dh-ports = { workspace = true, features = ["fakes"] }
+
+[lints]
+workspace = true

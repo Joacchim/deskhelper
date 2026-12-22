@@ -1,4 +1,4 @@
-use dh_types::{Element, Point, Rect, Snapshot};
+use dh_types::{Element, Image, InstallFacts, InstallTarget, Point, Rect, Snapshot};
 
 use crate::PortResult;
 
@@ -21,4 +21,14 @@ pub trait ScreenReader {
 pub trait BoxDrawer {
     fn show(&mut self, rect: Rect, label: &str) -> PortResult<()>;
     fn hide(&mut self) -> PortResult<()>;
+}
+
+/// A capture of the foreground window, before redaction.
+pub trait ScreenCapture {
+    fn capture_foreground(&self) -> PortResult<Image>;
+}
+
+/// Checks on the installer the person downloaded, for the program a plan step names (D26).
+pub trait InstallInspector {
+    fn inspect(&self, target: &InstallTarget) -> PortResult<InstallFacts>;
 }

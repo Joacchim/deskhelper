@@ -125,6 +125,9 @@ pub struct Snapshot {
     pub windows_build: u32,
     pub window_title: String,
     pub process_name: String,
+    /// The window's process runs as administrator (D25).
+    #[serde(default)]
+    pub process_elevated: bool,
     pub elements: Vec<Element>,
     pub unreadable: u32,
 }

@@ -40,6 +40,7 @@ fn snapshot() -> Snapshot {
         windows_build: 1,
         window_title: "Pay".into(),
         process_name: "msedge.exe".into(),
+        process_elevated: false,
         elements: vec![e],
         unreadable: 0,
     }

@@ -301,16 +301,40 @@ impl crate::BoxDrawer for RecordingBox {
     }
 }
 
-/// Records every caption shown.
+/// Records every caption and picture shown.
 #[derive(Debug, Default)]
 pub struct RecordingCaptions {
     pub shown: Vec<String>,
+    pub pictures: Vec<dh_types::PictureHint>,
 }
 
 impl crate::Captions for RecordingCaptions {
     fn show(&mut self, text: &str) -> PortResult<()> {
         self.shown.push(text.to_string());
         Ok(())
+    }
+    fn picture(&mut self, hint: &dh_types::PictureHint) -> PortResult<()> {
+        self.pictures.push(hint.clone());
+        Ok(())
+    }
+}
+
+/// A capture that is always the same image.
+pub struct FakeCapture(pub dh_types::Image);
+
+impl crate::ScreenCapture for FakeCapture {
+    fn capture_foreground(&self) -> PortResult<dh_types::Image> {
+        Ok(self.0.clone())
+    }
+}
+
+/// Installer checks that return fixed facts.
+#[derive(Default)]
+pub struct FakeInstalls(pub dh_types::InstallFacts);
+
+impl crate::InstallInspector for FakeInstalls {
+    fn inspect(&self, _target: &dh_types::InstallTarget) -> PortResult<dh_types::InstallFacts> {
+        Ok(self.0.clone())
     }
 }
 
