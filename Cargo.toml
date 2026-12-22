@@ -7,6 +7,7 @@ members = [
     "crates/dh-guide",
     "crates/dh-store",
     "crates/dh-update",
+    "crates/dh-check",
     "xtask",
 ]
 
@@ -24,6 +25,7 @@ dh-ports = { path = "crates/dh-ports" }
 dh-guide = { path = "crates/dh-guide" }
 dh-store = { path = "crates/dh-store" }
 dh-update = { path = "crates/dh-update" }
+dh-check = { path = "crates/dh-check" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -35,6 +37,7 @@ ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 sha2 = "0.10"
 hex = "0.4"
 tempfile = "3"
+regex = "1"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

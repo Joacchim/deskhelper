@@ -2,9 +2,15 @@
 //! Holds data shapes only: no I/O and no decisions.
 
 mod error;
+mod log;
+mod route;
+mod screen;
 mod update;
 
 pub use error::Error;
+pub use log::{LogEntry, LogEvent};
+pub use route::{Expectation, LearnedRoute, LearnedStep, StepKind};
+pub use screen::{ControlType, Element, Filled, Point, Rect, Selector, Snapshot};
 pub use semver::Version;
 pub use update::{parse_tag, Channel, ChannelFile, ReleaseManifest, UpdateReady};
 

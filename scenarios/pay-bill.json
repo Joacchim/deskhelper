@@ -1,0 +1,18 @@
+{
+  "route_id": "scenario-pay-bill",
+  "goal_kind": "payer une facture (page de test)",
+  "app_key": "msedge.exe:testpage",
+  "steps": [
+    {
+      "kind": "on_pc",
+      "say": "Remplissez l'adresse e-mail et le mot de passe, puis cliquez sur « Continue ».",
+      "target": {"control_type": "Button", "name": "Continue", "window_pattern": "^Pay your bill"},
+      "expect": {
+        "appears": [{"control_type": "Text", "name": "Payment summary", "window_pattern": "^Pay your bill"}],
+        "disappears": [{"control_type": "Button", "name": "Continue", "window_pattern": "^Pay your bill"}]
+      }
+    }
+  ],
+  "successes": 0,
+  "failures": 0
+}

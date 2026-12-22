@@ -7,6 +7,18 @@ publish.workspace = true
 
 [dependencies]
 dh-text.workspace = true
+dh-types.workspace = true
+dh-ports.workspace = true
+dh-check.workspace = true
+dh-store.workspace = true
+time.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+dh-ports = { workspace = true, features = ["fakes"] }
+serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

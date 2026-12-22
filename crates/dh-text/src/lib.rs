@@ -29,6 +29,15 @@ text_keys! {
     HelpNotYet => "help_not_yet",
     AboutVersion => "about_version",
     ChannelLabel => "channel_label",
+    RevealBringForward => "reveal_bring_forward",
+    RevealScroll => "reveal_scroll",
+    RevealOpenMenu => "reveal_open_menu",
+    RevealWiden => "reveal_widen",
+    DidItWork => "did_it_work",
+    GoalReached => "goal_reached",
+    RouteFailed => "route_failed",
+    StuckNoted => "stuck_noted",
+    OffPcPressDone => "off_pc_press_done",
 }
 
 fn catalogue() -> &'static HashMap<String, String> {

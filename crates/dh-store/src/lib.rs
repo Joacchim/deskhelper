@@ -4,7 +4,9 @@
 mod error;
 mod json;
 mod prune;
+mod session_log;
 
 pub use error::Error;
 pub use json::{read_versioned, write_atomic, write_versioned};
 pub use prune::{prune_dated, RETENTION_DAYS};
+pub use session_log::SessionLog;

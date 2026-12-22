@@ -22,8 +22,9 @@ cargo test --workspace
 | `dh-types` | Every contract exchanged between components. |
 | `dh-text` | Every fixed French sentence, by key (`fr.toml`). |
 | `dh-ports` | Traits for every outside capability, and their fakes (feature `fakes`). |
-| `dh-guide` | The session state machine. |
-| `dh-store` | Versioned JSON files written whole, and dated-log pruning. |
+| `dh-guide` | The session state machine, its playback of step lists, and the runner that executes its commands. |
+| `dh-check` | The Step Checker: target resolution, before-checks, reveal hints, the settled after-check. |
+| `dh-store` | Versioned JSON files written whole, the session log, and dated-log pruning. |
 | `dh-update` | The Updater's decisions: release choice, package verdict, trust-root sync, `check` and `apply`. |
 | `xtask` | `gate`, `cert new`, `manifest`. |
 

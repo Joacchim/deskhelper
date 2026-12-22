@@ -224,3 +224,91 @@ impl ProgramControl for FakePrograms {
         Ok(())
     }
 }
+
+/// One state of the fake screen, from `at_ms` on.
+#[derive(Debug, Clone)]
+pub struct Frame {
+    pub at_ms: u64,
+    pub snapshot: dh_types::Snapshot,
+    /// Another window on top of this rectangle, with its title.
+    pub cover: Option<(dh_types::Rect, String)>,
+}
+
+/// A screen that plays frames on the clock's timeline, measured from `start`.
+pub struct FakeScreen {
+    pub frames: Vec<Frame>,
+    pub clock: std::sync::Arc<ManualClock>,
+    pub start: SystemTime,
+}
+
+impl FakeScreen {
+    fn current(&self) -> Option<&Frame> {
+        let now = self.clock.now().duration_since(self.start).map(|d| d.as_millis() as u64).unwrap_or(0);
+        self.frames.iter().rfind(|f| f.at_ms <= now)
+    }
+}
+
+impl crate::ScreenReader for FakeScreen {
+    fn snapshot(&self) -> PortResult<dh_types::Snapshot> {
+        self.current().map(|f| f.snapshot.clone()).ok_or_else(|| PortError::new("ScreenReader", true, "no frame yet"))
+    }
+    fn element_at(&self, point: dh_types::Point) -> PortResult<Option<crate::Hit>> {
+        let Some(frame) = self.current() else { return Ok(None) };
+        let probe = dh_types::Rect { left: point.x, top: point.y, right: point.x + 1, bottom: point.y + 1 };
+        if let Some((rect, title)) = &frame.cover {
+            if rect.contains(&probe) {
+                let element = dh_types::Element {
+                    id: u32::MAX,
+                    name: String::new(),
+                    control_type: dh_types::ControlType::Pane,
+                    automation_id: None,
+                    rect: *rect,
+                    enabled: true,
+                    offscreen: false,
+                    is_password: false,
+                    filled: dh_types::Filled::Unknown,
+                    parent: None,
+                };
+                return Ok(Some(crate::Hit { element, window_title: title.clone() }));
+            }
+        }
+        let inner = frame.snapshot.elements.iter().rfind(|e| e.on_screen() && e.rect.contains(&probe));
+        Ok(inner.map(|e| crate::Hit { element: e.clone(), window_title: frame.snapshot.window_title.clone() }))
+    }
+}
+
+/// Records every box shown and hidden.
+#[derive(Debug, Default)]
+pub struct RecordingBox {
+    pub calls: Vec<Option<(dh_types::Rect, String)>>,
+}
+
+impl RecordingBox {
+    pub fn visible(&self) -> Option<&(dh_types::Rect, String)> {
+        self.calls.last().and_then(Option::as_ref)
+    }
+}
+
+impl crate::BoxDrawer for RecordingBox {
+    fn show(&mut self, rect: dh_types::Rect, label: &str) -> PortResult<()> {
+        self.calls.push(Some((rect, label.to_string())));
+        Ok(())
+    }
+    fn hide(&mut self) -> PortResult<()> {
+        self.calls.push(None);
+        Ok(())
+    }
+}
+
+/// Records every caption shown.
+#[derive(Debug, Default)]
+pub struct RecordingCaptions {
+    pub shown: Vec<String>,
+}
+
+impl crate::Captions for RecordingCaptions {
+    fn show(&mut self, text: &str) -> PortResult<()> {
+        self.shown.push(text.to_string());
+        Ok(())
+    }
+}
