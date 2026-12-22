@@ -37,9 +37,14 @@ fn root() -> PathBuf {
 }
 
 fn run(program: &str, args: &[&str]) -> Result<(), String> {
-    println!("gate: {program} {}", args.join(" "));
+    run_with(program, args, &[])
+}
+
+fn run_with(program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
+    println!("xtask: {program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
+        .envs(env.iter().copied())
         .current_dir(root())
         .status()
         .map_err(|e| format!("cannot start {program}: {e}"))?;
@@ -101,7 +106,15 @@ fn cert_new(out: &Path) -> Result<(), String> {
     let pem = out.join(format!("deskhelper-release-{month}.pem"));
     let pfx = out.join(format!("deskhelper-release-{month}.pfx"));
     let (key_s, pem_s, pfx_s) = (key.display().to_string(), pem.display().to_string(), pfx.display().to_string());
-    run(
+    // The key file is only an intermediate: the .pfx is the one copy that may survive, on failure too.
+    let _key_file = RemoveOnDrop(&key);
+    let transient = Command::new("openssl").args(["rand", "-hex", "32"]).output().map_err(|e| e.to_string())?;
+    let transient = String::from_utf8_lossy(&transient.stdout).trim().to_string();
+    if transient.len() != 64 {
+        return Err("openssl rand gave no password for the transient key".into());
+    }
+    let env = [("DH_TRANSIENT_KEY_PASS", transient.as_str())];
+    run_with(
         "openssl",
         &[
             "req",
@@ -119,17 +132,32 @@ fn cert_new(out: &Path) -> Result<(), String> {
             "extendedKeyUsage=codeSigning",
             "-addext",
             "basicConstraints=critical,CA:FALSE",
+            "-passout",
+            "env:DH_TRANSIENT_KEY_PASS",
             "-keyout",
             &key_s,
             "-out",
             &pem_s,
         ],
+        &env,
     )?;
-    run("openssl", &["pkcs12", "-export", "-inkey", &key_s, "-in", &pem_s, "-out", &pfx_s])?;
-    std::fs::remove_file(&key).map_err(|e| e.to_string())?;
+    println!("choose the password of the signing key:");
+    run_with(
+        "openssl",
+        &["pkcs12", "-export", "-passin", "env:DH_TRANSIENT_KEY_PASS", "-inkey", &key_s, "-in", &pem_s, "-out", &pfx_s],
+        &env,
+    )?;
     println!("certificate: {pem_s}\nsigning key (password-protected): {pfx_s}");
     println!("add it to release/trust.json before the first release signed with it (docs/release.md)");
     Ok(())
+}
+
+struct RemoveOnDrop<'a>(&'a Path);
+
+impl Drop for RemoveOnDrop<'_> {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(self.0);
+    }
 }
 
 fn manifest(installer: &Path, version: &str, rest: &[&str]) -> Result<(), String> {
