@@ -1,0 +1,14 @@
+//! The contracts every deskhelper component exchanges, with their validation.
+//! Holds data shapes only: no I/O and no decisions.
+
+mod error;
+mod update;
+
+pub use error::Error;
+pub use semver::Version;
+pub use update::{parse_tag, Channel, ChannelFile, ReleaseManifest, UpdateReady};
+
+/// The `schema_version` field every stored file carries (D38).
+pub trait Versioned {
+    const SCHEMA_VERSION: u32;
+}

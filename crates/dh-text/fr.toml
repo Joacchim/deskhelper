@@ -1,0 +1,4 @@
+# Every fixed French sentence deskhelper says or shows, by key.
+help_not_yet = "Je ne sais pas encore vous guider. Cette version prépare les mises à jour."
+about_version = "Version"
+channel_label = "Canal de mise à jour"

@@ -1,0 +1,44 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dh-types",
+    "crates/dh-text",
+    "crates/dh-ports",
+    "crates/dh-guide",
+    "crates/dh-store",
+    "crates/dh-update",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+rust-version = "1.89"
+
+[workspace.dependencies]
+dh-types = { path = "crates/dh-types" }
+dh-text = { path = "crates/dh-text" }
+dh-ports = { path = "crates/dh-ports" }
+dh-guide = { path = "crates/dh-guide" }
+dh-store = { path = "crates/dh-store" }
+dh-update = { path = "crates/dh-update" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+semver = { version = "1", features = ["serde"] }
+time = { version = "0.3", features = ["macros", "parsing", "formatting"] }
+toml = "0.8"
+tracing = "0.1"
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+sha2 = "0.10"
+hex = "0.4"
+tempfile = "3"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,23 @@
+[package]
+name = "dh-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dh-types.workspace = true
+dh-ports.workspace = true
+dh-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+dh-ports = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

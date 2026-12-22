@@ -1,0 +1,7 @@
+[
+  {"tag_name": "v0.2.0-rc.1", "draft": false, "prerelease": true,
+   "assets": [{"name": "release.json", "browser_download_url": "https://example.invalid/v0.2.0-rc.1/release.json"},
+              {"name": "deskhelper-0.2.0-rc.1-setup.exe", "browser_download_url": "https://example.invalid/v0.2.0-rc.1/setup.exe"}]},
+  {"tag_name": "v0.3.0", "draft": true, "assets": []},
+  {"tag_name": "v0.1.0", "draft": false, "assets": []}
+]

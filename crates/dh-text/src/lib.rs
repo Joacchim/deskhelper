@@ -1,0 +1,49 @@
+//! The French text catalogue: every fixed sentence, by key.
+//! Sentences written by the model are not in it.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use serde::{Deserialize, Serialize};
+
+const CATALOGUE: &str = include_str!("../fr.toml");
+
+macro_rules! text_keys {
+    ($($variant:ident => $key:literal),* $(,)?) => {
+        /// A fixed sentence of the catalogue.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum TextKey { $($variant),* }
+
+        impl TextKey {
+            pub const ALL: &'static [TextKey] = &[$(TextKey::$variant),*];
+
+            pub fn key(self) -> &'static str {
+                match self { $(TextKey::$variant => $key),* }
+            }
+        }
+    };
+}
+
+text_keys! {
+    HelpNotYet => "help_not_yet",
+    AboutVersion => "about_version",
+    ChannelLabel => "channel_label",
+}
+
+fn catalogue() -> &'static HashMap<String, String> {
+    static MAP: OnceLock<HashMap<String, String>> = OnceLock::new();
+    MAP.get_or_init(|| toml::from_str(CATALOGUE).unwrap_or_default())
+}
+
+/// The French sentence for `key`. A key missing from the catalogue returns its own name,
+/// which the catalogue test forbids.
+pub fn fr(key: TextKey) -> &'static str {
+    catalogue().get(key.key()).map(String::as_str).unwrap_or(key.key())
+}
+
+/// Every key the catalogue file holds, for the completeness test.
+pub fn catalogue_keys() -> Vec<String> {
+    let parsed: Result<HashMap<String, String>, _> = toml::from_str(CATALOGUE);
+    parsed.map(|m| m.into_keys().collect()).unwrap_or_default()
+}

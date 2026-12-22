@@ -1,0 +1,10 @@
+//! The Stores: deskhelper's files, written whole and versioned (D38), and dated logs pruned.
+//! Holds no decision about what the files mean.
+
+mod error;
+mod json;
+mod prune;
+
+pub use error::Error;
+pub use json::{read_versioned, write_atomic, write_versioned};
+pub use prune::{prune_dated, RETENTION_DAYS};

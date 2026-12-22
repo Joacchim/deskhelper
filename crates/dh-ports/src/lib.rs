@@ -1,0 +1,16 @@
+//! Traits for every capability outside the core, and their test fakes (feature `fakes`).
+//! Holds no decision: adapters implement these, core crates call them.
+
+mod clock;
+mod error;
+#[cfg(feature = "fakes")]
+pub mod fakes;
+mod system;
+mod update;
+
+pub use clock::{Clock, SystemClock};
+pub use error::PortError;
+pub use system::{Cert, FileTrust, ProgramControl, RootCert, SessionId, Signer, Thumbprint, TrustStore};
+pub use update::{Asset, FeedRelease, UpdateFeed};
+
+pub type PortResult<T> = Result<T, PortError>;

@@ -1,0 +1,34 @@
+# deskhelper
+
+A Windows 11 guide for people who don't master their computer: it shows each step with a box on the screen and a voice, and never acts in their place. The design lives in [`docs/design/guide/`](docs/design/guide/).
+
+## Prerequisites
+
+- Rust through `rustup`; `rust-toolchain.toml` pins the version and the Windows and wasm targets.
+- For the Windows check on Linux: `cargo install cargo-xwin`.
+- For the panel: `cargo install trunk`.
+
+## Usage
+
+```sh
+cargo xtask gate      # format, lints, tests, Windows check, panel build
+cargo test --workspace
+```
+
+## Crates
+
+| Crate | Owns |
+|---|---|
+| `dh-types` | Every contract exchanged between components. |
+| `dh-text` | Every fixed French sentence, by key (`fr.toml`). |
+| `dh-ports` | Traits for every outside capability, and their fakes (feature `fakes`). |
+| `dh-guide` | The session state machine. |
+| `dh-store` | Versioned JSON files written whole, and dated-log pruning. |
+| `dh-update` | The Updater's decisions: release choice, package verdict, trust-root sync, `check` and `apply`. |
+| `xtask` | `gate`, `cert new`, `manifest`. |
+
+The full crate map, Windows adapters included, is in the architecture's Software design section.
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).

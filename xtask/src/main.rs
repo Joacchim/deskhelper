@@ -1,0 +1,158 @@
+//! Developer commands: `gate`, `cert new`, `manifest`. Run as `cargo xtask <command>`.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+use sha2::{Digest, Sha256};
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let result = match args.as_slice() {
+        ["gate"] => gate(),
+        ["cert", "new", "--out", dir] => cert_new(Path::new(dir)),
+        ["manifest", installer, version, rest @ ..] => manifest(Path::new(installer), version, rest),
+        _ => Err(USAGE.to_string()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("xtask: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+const USAGE: &str = "usage:
+  cargo xtask gate
+  cargo xtask cert new --out <folder outside the repository>
+  cargo xtask manifest <installer.exe> <version> [--bridge]";
+
+/// Crates that build only for Windows; checked with cargo-xwin.
+const WINDOWS_CRATES: &[&str] =
+    &["dh-win-system", "dh-win-uia", "dh-win-overlay", "dh-win-speech", "dh-app", "dh-update-task", "dh-testapp"];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+fn run(program: &str, args: &[&str]) -> Result<(), String> {
+    println!("gate: {program} {}", args.join(" "));
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(root())
+        .status()
+        .map_err(|e| format!("cannot start {program}: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`{program} {}` failed", args.join(" ")))
+    }
+}
+
+fn has_tool(program: &str, probe: &[&str]) -> bool {
+    Command::new(program).args(probe).output().is_ok_and(|o| o.status.success())
+}
+
+fn present(krate: &str) -> bool {
+    root().join("crates").join(krate).join("Cargo.toml").exists()
+}
+
+fn gate() -> Result<(), String> {
+    run("cargo", &["fmt", "--all", "--check"])?;
+    run("cargo", &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"])?;
+    run("cargo", &["test", "--workspace", "--quiet"])?;
+    let windows: Vec<&str> = WINDOWS_CRATES.iter().copied().filter(|c| present(c)).collect();
+    if windows.is_empty() {
+        println!("gate: no Windows crate in the workspace, Windows check not needed");
+    } else {
+        if !has_tool("cargo", &["xwin", "--version"]) {
+            return Err("cargo-xwin is missing: cargo install cargo-xwin".into());
+        }
+        let mut args = vec!["xwin", "check", "--target", "x86_64-pc-windows-msvc"];
+        for c in &windows {
+            args.extend(["-p", c]);
+        }
+        run("cargo", &args)?;
+    }
+    if present("dh-panel") {
+        if !has_tool("trunk", &["--version"]) {
+            return Err("trunk is missing: cargo install trunk".into());
+        }
+        run("trunk", &["build", "--release", "crates/dh-panel/index.html"])?;
+    } else {
+        println!("gate: no panel crate in the workspace, wasm build not needed");
+    }
+    println!("gate: all green");
+    Ok(())
+}
+
+fn cert_new(out: &Path) -> Result<(), String> {
+    let out = std::fs::canonicalize(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    if out.starts_with(root()) {
+        return Err("the key must live outside the repository".into());
+    }
+    let month =
+        String::from_utf8_lossy(&Command::new("date").arg("+%Y-%m").output().map_err(|e| e.to_string())?.stdout)
+            .trim()
+            .to_string();
+    let subject = format!("/CN=deskhelper release {month}");
+    let key = out.join(format!("deskhelper-release-{month}.key"));
+    let pem = out.join(format!("deskhelper-release-{month}.pem"));
+    let pfx = out.join(format!("deskhelper-release-{month}.pfx"));
+    let (key_s, pem_s, pfx_s) = (key.display().to_string(), pem.display().to_string(), pfx.display().to_string());
+    run(
+        "openssl",
+        &[
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:3072",
+            "-sha256",
+            "-days",
+            "730",
+            "-subj",
+            &subject,
+            "-addext",
+            "keyUsage=critical,digitalSignature",
+            "-addext",
+            "extendedKeyUsage=codeSigning",
+            "-addext",
+            "basicConstraints=critical,CA:FALSE",
+            "-keyout",
+            &key_s,
+            "-out",
+            &pem_s,
+        ],
+    )?;
+    run("openssl", &["pkcs12", "-export", "-inkey", &key_s, "-in", &pem_s, "-out", &pfx_s])?;
+    std::fs::remove_file(&key).map_err(|e| e.to_string())?;
+    println!("certificate: {pem_s}\nsigning key (password-protected): {pfx_s}");
+    println!("add it to release/trust.json before the first release signed with it (docs/release.md)");
+    Ok(())
+}
+
+fn manifest(installer: &Path, version: &str, rest: &[&str]) -> Result<(), String> {
+    let bridge = match rest {
+        [] => false,
+        ["--bridge"] => true,
+        _ => return Err(USAGE.to_string()),
+    };
+    let tag = format!("v{version}");
+    let version = dh_types::parse_tag(&tag).ok_or(format!("{version} is not X.Y.Z or X.Y.Z-rc.N"))?;
+    let bytes = std::fs::read(installer).map_err(|e| format!("{}: {e}", installer.display()))?;
+    let name = installer.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let manifest = dh_types::ReleaseManifest {
+        schema_version: 1,
+        version,
+        installer: name,
+        sha256: hex::encode(Sha256::digest(&bytes)),
+        bridge,
+    };
+    manifest.validate().map_err(|e| e.to_string())?;
+    let out = installer.with_file_name("release.json");
+    let json = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+    std::fs::write(&out, json).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("wrote {}", out.display());
+    Ok(())
+}
