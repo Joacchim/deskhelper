@@ -426,7 +426,7 @@ deskhelper/
 │   ├── dh-model/               Model Gateway: prompts, HTTP client, parsing
 │   ├── dh-store/               profile, routes, config, session log
 │   ├── dh-update/              Updater logic: release choice, bridge rule, package verdict, trust sync
-│   ├── dh-speech-provider/     provider speech through the Model Gateway
+│   ├── dh-speech-provider/     provider speech through the ModelTransport port
 │   ├── dh-win-uia/             ScreenReader and ScreenCapture on UI Automation
 │   ├── dh-win-overlay/         BoxDrawer on layered windows
 │   ├── dh-win-speech/          SpeechIn and SpeechOut on Windows speech
@@ -477,10 +477,11 @@ flowchart TD
     guide --> store
     guide --> text
     check --> ports
-    redact --> ports
-    safety --> ports
+    redact --> types
+    safety --> types
+    safety --> text
     model --> ports
-    sprov --> model
+    sprov --> ports
     wuia --> ports
     wov --> ports
     wsp --> ports
