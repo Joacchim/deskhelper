@@ -10,7 +10,7 @@ mod screen;
 mod update;
 
 pub use error::Error;
-pub use log::{LogEntry, LogEvent};
+pub use log::{LogEntry, LogEvent, Unfinished};
 pub use model::{
     Image, InstallFacts, InstallTarget, PictureHint, PlanStep, ProposalKind, Route, RoutePlan, RouteProposal,
     StepProposal, Verdict, VerdictKind,

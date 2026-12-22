@@ -5,7 +5,7 @@ use dh_safety::{RemoteAsker, RuleSet};
 use dh_text::TextKey;
 use dh_types::{
     Element, Expectation, InstallFacts, InstallTarget, LearnedRoute, LearnedStep, LogEvent, PictureHint, Point,
-    Profile, Rect, Route, RoutePlan, RouteProposal, Selector, Snapshot, StepProposal,
+    Profile, Rect, Route, RoutePlan, RouteProposal, Selector, Snapshot, StepProposal, Unfinished,
 };
 
 /// Refused proposals or checks of one step that fail the route; a replan counts as one (D19).
@@ -27,6 +27,7 @@ pub(crate) const REVEAL_WAIT_MS: u64 = 3_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Idle,
+    OfferingResume,
     AskingGoal,
     ConfirmingGoal,
     ChoosingRoute,
@@ -77,6 +78,10 @@ pub enum Event {
     /// The model could not be reached, or replied malformed twice.
     ModelFailed,
     InstallInspected(InstallFacts),
+    /// The RouteStore's learned routes for the goal kind, best first.
+    LearnedFound(Vec<LearnedRoute>),
+    /// The latest session in the log, when it was left unfinished.
+    UnfinishedFound(Option<Unfinished>),
 }
 
 /// A sentence for the person: from the catalogue, filled in, or written by the model or a route.
@@ -108,6 +113,7 @@ pub enum Command {
         event: LogEvent,
         text: String,
         route_id: Option<String>,
+        goal_kind: Option<String>,
     },
     AskGoal(Vec<Turn>),
     AskRoutes {
@@ -128,8 +134,20 @@ pub enum Command {
         unmask: Option<Rect>,
     },
     InspectInstall(InstallTarget),
+    /// The route reached its goal: add a success and keep its steps.
     SaveRoute(LearnedRoute),
-    RecordFailure(String),
+    RecordFailure {
+        goal_kind: String,
+        route_id: String,
+    },
+    FindRoutes {
+        goal_kind: String,
+    },
+    FindUnfinished,
+    /// Write `session_end` for an earlier session the person chose not to resume.
+    CloseSession {
+        session: String,
+    },
 }
 
 /// What a warning or question waits for the person to answer.
@@ -175,6 +193,8 @@ pub(crate) struct Session {
     pub goal: Option<(String, String)>,
     pub routes: Vec<Route>,
     pub failed_routes: Vec<String>,
+    /// Learned routes that failed or were stopped this session, apart from the model's route ids.
+    pub failed_learned: Vec<String>,
     pub route: Option<Route>,
     pub plan: Option<RoutePlan>,
     pub learned: Option<LearnedRoute>,
@@ -197,6 +217,13 @@ pub(crate) struct Session {
     pub overridden: bool,
     /// A target that passed the Step Checker and waits for the Safety Gate or the person.
     pub staged: Option<(Snapshot, Element)>,
+    /// The learned step's target failed; this step is proposed by the model instead.
+    pub fallback: bool,
+    pub learned_routes: Vec<LearnedRoute>,
+    pub routes_asked: bool,
+    pub resume: Option<Unfinished>,
+    /// Route and step to resume at, once the learned routes are known.
+    pub resume_at: Option<(String, usize)>,
     pub confirmed_steps: Vec<LearnedStep>,
 }
 
@@ -229,6 +256,11 @@ impl Session {
         self.install_facts = None;
         self.overridden = false;
         self.staged = None;
+        self.fallback = false;
+    }
+    /// A learned step is being replayed, not proposed.
+    pub fn replaying(&self) -> bool {
+        self.learned.is_some() && !self.fallback
     }
 }
 
@@ -277,7 +309,12 @@ impl Guide {
     }
 
     pub(crate) fn log(&self, event: LogEvent, text: impl Into<String>) -> Command {
-        Command::Log { event, text: text.into(), route_id: self.session.as_ref().and_then(Session::route_id) }
+        Command::Log {
+            event,
+            text: text.into(),
+            route_id: self.session.as_ref().and_then(Session::route_id),
+            goal_kind: None,
+        }
     }
 
     pub(crate) fn end(&mut self) {
@@ -288,13 +325,18 @@ impl Guide {
     pub fn handle(&mut self, event: Event) -> Vec<Command> {
         use State as S;
         match (self.state, event) {
-            (S::Idle, Event::HelpPressed) if self.model_ready => self.start_goal(),
+            (S::Idle, Event::HelpPressed) if self.model_ready => self.offer_resume(),
+            (S::OfferingResume, Event::UnfinishedFound(u)) => self.unfinished_found(u),
+            (S::OfferingResume, Event::Heard(text)) => self.resume_answer(text),
+            (S::ChoosingRoute, Event::LearnedFound(routes)) => self.learned_found(routes),
             (S::Idle, Event::HelpPressed) => vec![say(TextKey::HelpNotYet)],
             (S::Idle, Event::RouteStarted { route }) => self.start_learned(route),
             (S::AskingGoal, Event::Heard(text)) => self.goal_heard(text),
             (S::AskingGoal, Event::GoalTurned(turn)) => self.goal_turned(turn),
             (S::ConfirmingGoal, Event::Heard(text)) => self.goal_confirmed(text),
-            (S::ConfirmingGoal | S::Planning | S::Warning, Event::Pressed { button, .. }) => self.answer_button(button),
+            (S::OfferingResume | S::ConfirmingGoal | S::Planning | S::Warning, Event::Pressed { button, .. }) => {
+                self.answer_button(button)
+            }
             (S::ChoosingRoute, Event::RoutesProposed(p)) => self.routes_proposed(p),
             (S::Planning, Event::Planned(plan)) => self.planned(plan),
             (S::Planning, Event::Heard(text)) => self.plan_answer(text),
@@ -337,6 +379,9 @@ impl Guide {
     }
 
     fn repeat_question(&self) -> Vec<Command> {
+        if self.state == State::OfferingResume {
+            return self.resume_question();
+        }
         let key = match (self.state, self.session.as_ref().and_then(|s| s.waiting)) {
             (State::ConfirmingGoal, _) => TextKey::IsThatRight,
             (_, Some(Waiting::AdminNeeded)) => TextKey::AdminUnexpected,

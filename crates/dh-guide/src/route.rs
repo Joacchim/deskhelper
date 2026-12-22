@@ -1,7 +1,7 @@
 //! Choosing a route, planning it, and switching routes (F10, F11, D4, D19).
 
 use dh_text::TextKey;
-use dh_types::{LearnedRoute, LogEvent, RoutePlan, RouteProposal, VerdictKind};
+use dh_types::{LearnedRoute, LogEvent, Route, RoutePlan, RouteProposal, VerdictKind};
 
 use crate::answer::{classify, Answer};
 use crate::machine::{say, Command, Guide, State, Text, Waiting};
@@ -14,6 +14,29 @@ impl Guide {
         }
     }
 
+    pub(crate) fn learned_found(&mut self, routes: Vec<LearnedRoute>) -> Vec<Command> {
+        let Some(s) = self.session.as_mut() else { return Vec::new() };
+        s.learned_routes = routes;
+        self.next_route()
+    }
+
+    /// Replays a learned route inside a session; its plan steps, when all are known, allow a
+    /// proposed step where a learned target no longer matches.
+    fn start_known(&mut self, route: LearnedRoute, at: usize) -> Vec<Command> {
+        let Some(s) = self.session.as_mut() else { return Vec::new() };
+        let plan_steps: Option<Vec<_>> = route.steps.iter().map(|st| st.plan_step.clone()).collect();
+        s.plan = plan_steps.map(|steps| RoutePlan { route_id: route.route_id.clone(), steps });
+        s.route = Some(Route { id: route.route_id.clone(), summary: String::new(), stays_on_pc: true, needs: vec![] });
+        s.step = at.min(route.steps.len().saturating_sub(1));
+        s.learned = Some(route);
+        s.confirmed_steps.clear();
+        s.new_step();
+        self.state = State::Guiding;
+        let mut out = vec![self.log(LogEvent::RouteChosen, "learned"), say(TextKey::KnownRoute)];
+        out.extend(self.enter_step());
+        out
+    }
+
     pub(crate) fn routes_proposed(&mut self, proposal: RouteProposal) -> Vec<Command> {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         s.routes = proposal.ranked();
@@ -22,6 +45,23 @@ impl Guide {
 
     /// Offers the best route not yet tried; a route the Safety Gate warns about comes last.
     pub(crate) fn next_route(&mut self) -> Vec<Command> {
+        let Some(s) = self.session.as_mut() else { return Vec::new() };
+        let untried: Vec<LearnedRoute> =
+            s.learned_routes.iter().filter(|l| !s.failed_learned.contains(&l.route_id)).cloned().collect();
+        let resume = s.resume_at.take();
+        let resumed =
+            resume.as_ref().and_then(|(id, at)| untried.iter().find(|l| &l.route_id == id).map(|l| (l.clone(), *at)));
+        if let Some((route, at)) = resumed {
+            return self.start_known(route, at);
+        }
+        if let Some(route) = untried.into_iter().next() {
+            return self.start_known(route, 0);
+        }
+        if !s.routes_asked {
+            s.routes_asked = true;
+            let (goal, goal_kind) = (s.goal_text(), s.goal_kind());
+            return vec![say(TextKey::Thinking), Command::AskRoutes { goal, goal_kind }];
+        }
         let Some(s) = self.session.as_ref() else { return Vec::new() };
         let goal_kind = s.goal_kind();
         let left: Vec<_> = s.routes.iter().filter(|r| !s.failed_routes.contains(&r.id)).cloned().collect();
@@ -53,7 +93,7 @@ impl Guide {
             s.new_step();
         }
         self.state = State::Planning;
-        out.push(self.log(LogEvent::RouteChosen, route.id.clone()));
+        out.push(self.log(LogEvent::RouteChosen, "proposed"));
         out.push(Command::Say(Text::Free(route.summary.clone())));
         if let Some(v) = verdict.filter(|v| v.kind == VerdictKind::Warn) {
             if let Some(key) = v.say {
@@ -127,8 +167,13 @@ impl Guide {
         }
         if let Some(s) = self.session.as_mut() {
             if let Some(id) = s.route_id() {
-                s.failed_routes.push(id);
+                if s.learned.is_some() {
+                    s.failed_learned.push(id)
+                } else {
+                    s.failed_routes.push(id)
+                }
             }
+            s.learned = None;
             s.waiting = None;
         }
         self.state = State::ChoosingRoute;
@@ -144,7 +189,8 @@ impl Guide {
         out.push(self.log(LogEvent::RouteFailed, format!("step {step}")));
         let route_id = self.session.as_ref().and_then(|s| s.route_id());
         if let Some(id) = &route_id {
-            out.push(Command::RecordFailure(id.clone()));
+            let goal_kind = self.session.as_ref().map(|s| s.goal_kind()).unwrap_or_default();
+            out.push(Command::RecordFailure { goal_kind, route_id: id.clone() });
         }
         let learned_only = self.session.as_ref().is_some_and(|s| s.goal.is_none());
         if learned_only {
@@ -154,7 +200,11 @@ impl Guide {
         }
         if let Some(s) = self.session.as_mut() {
             if let Some(id) = route_id {
-                s.failed_routes.push(id);
+                if s.learned.is_some() {
+                    s.failed_learned.push(id)
+                } else {
+                    s.failed_routes.push(id)
+                }
             }
             s.learned = None;
         }
@@ -167,7 +217,8 @@ impl Guide {
         let mut out = self.hide_box();
         out.push(say(TextKey::GoalReached));
         if let Some(s) = self.session.as_ref() {
-            if let (Some(route), Some(_)) = (&s.route, &s.plan) {
+            // A step list started directly (M2) has no goal and is not saved.
+            if let (Some(route), Some(_)) = (&s.route, &s.goal) {
                 let learned = LearnedRoute {
                     route_id: route.id.clone(),
                     goal_kind: s.goal_kind(),

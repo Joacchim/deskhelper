@@ -317,7 +317,9 @@ Written by the RouteStore. Never holds personal data (F15).
 | `successes`, `failures` | u32, required | Ranking inputs (F14). |
 | `last_failure_at` | date | A failure lowers the rank, it never excludes the route. |
 
-`LearnedStep` holds `kind`, `say`, a `Selector` for the target and an `Expectation`. It holds no field value, amount, name of a person or account number.
+Ranking: score `(successes + 1) / (successes + failures + 2)`, then fewer failures, then `route_id`. Routes are keyed by `goal_kind` and `route_id`.
+
+`LearnedStep` holds `kind`, `say`, a `Selector` for the target, an `Expectation` and, optionally, the `PlanStep` it came from. It holds no field value, amount, name of a person or account number. Its selector's `window_pattern` keeps only the window title's first segment, before " - ", with digit runs generalised: the rest of a title often names the account or the document.
 
 ### LogEntry
 
@@ -330,6 +332,9 @@ One line of the session log.
 | `event` | enum, required | `goal`, `route_chosen`, `step_shown`, `step_done`, `step_unconfirmed`, `route_failed`, `admin_confirmed`, `safety_warning`, `warning_overridden`, `session_end`. |
 | `text` | string, required | The sentence spoken, or the goal restated. Never a field value. |
 | `route_id` | string | |
+| `goal_kind` | string | On `goal` entries, so an interrupted session can resume (F29). |
+
+`route_chosen` entries say `learned` or `proposed`.
 
 ### Profile
 

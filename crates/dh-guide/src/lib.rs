@@ -4,6 +4,7 @@
 mod answer;
 mod goal;
 mod machine;
+mod resume;
 mod route;
 mod runner;
 mod step;

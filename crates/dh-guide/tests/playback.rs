@@ -103,6 +103,7 @@ fn play(route: LearnedRoute, frames: Vec<Frame>, buttons: Vec<(u64, Button)>) ->
             model: None,
             installs: None,
             provider_id: "test",
+            routes: None,
         };
         let mut runner = Runner::new(Guide::default(), ports, "s1".into());
         runner.run(Event::RouteStarted { route }).unwrap();

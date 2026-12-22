@@ -42,6 +42,16 @@ impl Guide {
         out
     }
 
+    /// The `goal` log line, with its goal kind so the session can be resumed (F29).
+    pub(crate) fn goal_log(&self, goal: &str, goal_kind: &str) -> Command {
+        Command::Log {
+            event: LogEvent::Goal,
+            text: goal.to_string(),
+            route_id: None,
+            goal_kind: Some(goal_kind.to_string()),
+        }
+    }
+
     pub(crate) fn goal_heard(&mut self, text: Option<String>) -> Vec<Command> {
         let Some(text) = text else { return self.silence() };
         let Some(s) = self.session.as_mut() else { return Vec::new() };
@@ -73,11 +83,7 @@ impl Guide {
             Answer::Yes => {
                 let (goal, goal_kind) = s.goal.clone().unwrap_or_default();
                 self.state = State::ChoosingRoute;
-                vec![
-                    self.log(LogEvent::Goal, goal.clone()),
-                    say(TextKey::Thinking),
-                    Command::AskRoutes { goal, goal_kind },
-                ]
+                vec![self.goal_log(&goal, &goal_kind), Command::FindRoutes { goal_kind }]
             }
             Answer::No => {
                 s.goal = None;

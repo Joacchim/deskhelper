@@ -39,3 +39,5 @@ personal_info_question = "Pour vérifier cette étape, je dois lire ce que vous 
 come_back_later = "Je reste là. Appuyez sur le bouton d'aide quand vous voulez."
 did_not_hear = "Je ne vous ai pas entendu. Pouvez-vous répéter ?"
 step_of = "Étape {index} sur {count}."
+known_route = "Je connais un chemin qui a déjà marché. On le reprend."
+resume_offer = "La dernière fois, vous étiez en train de faire ceci : {goal} On reprend là où vous en étiez ?"

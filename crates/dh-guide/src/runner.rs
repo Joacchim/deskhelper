@@ -6,8 +6,8 @@ use dh_ports::{
     BoxDrawer, Captions, Clock, InstallInspector, ModelTransport, PortError, ScreenCapture, ScreenReader, SpeechIn,
     SpeechOut,
 };
-use dh_store::SessionLog;
-use dh_types::{InstallFacts, LogEntry, ModelRoles, Role};
+use dh_store::{RouteStore, SessionLog};
+use dh_types::{InstallFacts, LogEntry, LogEvent, ModelRoles, Role};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -53,6 +53,7 @@ pub struct Ports<'a> {
     /// The active provider's id, for the request log.
     pub provider_id: &'a str,
     pub installs: Option<&'a dyn InstallInspector>,
+    pub routes: Option<&'a RouteStore>,
 }
 
 /// Executes the Guide's commands through the ports and feeds results back as events. The only
@@ -122,6 +123,13 @@ impl<'a> Runner<'a> {
                 queue.extend(self.guide.handle(input_event(input, now_ms)));
             }
         }
+        Ok(())
+    }
+
+    fn write_log(&mut self, mut entry: LogEntry) -> Result<(), RunnerError> {
+        let now = OffsetDateTime::from(self.ports.clock.now());
+        entry.at = now.format(&Rfc3339).unwrap_or_default();
+        self.ports.log.append(now.date(), &entry)?;
         Ok(())
     }
 
@@ -232,11 +240,56 @@ impl<'a> Runner<'a> {
                 self.ports.captions.picture(&hint)?;
                 Vec::new()
             }
-            Command::Log { event, text, route_id } => {
-                let now = OffsetDateTime::from(self.ports.clock.now());
-                let at = now.format(&Rfc3339).unwrap_or_default();
-                let entry = LogEntry { at, session: self.session_id.clone(), event, text, route_id };
-                self.ports.log.append(now.date(), &entry)?;
+            Command::Log { event, text, route_id, goal_kind } => {
+                let session = self.session_id.clone();
+                self.write_log(LogEntry { at: String::new(), session, event, text, route_id, goal_kind })?;
+                Vec::new()
+            }
+            Command::CloseSession { session } => {
+                let text = "resume_declined".to_string();
+                let entry = LogEntry {
+                    at: String::new(),
+                    session,
+                    event: LogEvent::SessionEnd,
+                    text,
+                    route_id: None,
+                    goal_kind: None,
+                };
+                self.write_log(entry)?;
+                Vec::new()
+            }
+            Command::FindUnfinished => {
+                let found = self.ports.log.unfinished().unwrap_or_else(|e| {
+                    tracing::warn!(error = %e, "cannot read the log, nothing to resume");
+                    None
+                });
+                vec![Event::UnfinishedFound(found)]
+            }
+            Command::FindRoutes { goal_kind } => {
+                let found = match self.ports.routes {
+                    Some(store) => store.best(&goal_kind).unwrap_or_else(|e| {
+                        tracing::warn!(error = %e, "cannot read learned routes, asking the model");
+                        Vec::new()
+                    }),
+                    None => Vec::new(),
+                };
+                vec![Event::LearnedFound(found)]
+            }
+            Command::SaveRoute(route) => {
+                if let Some(store) = self.ports.routes {
+                    if let Err(e) = store.record_success(&route) {
+                        tracing::warn!(error = %e, "the route was not saved");
+                    }
+                }
+                Vec::new()
+            }
+            Command::RecordFailure { goal_kind, route_id } => {
+                if let Some(store) = self.ports.routes {
+                    let today = OffsetDateTime::from(self.ports.clock.now()).date().to_string();
+                    if let Err(e) = store.record_failure(&goal_kind, &route_id, &today) {
+                        tracing::warn!(error = %e, "the route failure was not recorded");
+                    }
+                }
                 Vec::new()
             }
             Command::Observe { probe, after_ms } => self.observe(probe, after_ms),
@@ -265,8 +318,6 @@ impl<'a> Runner<'a> {
                 };
                 vec![Event::InstallInspected(facts)]
             }
-            // Remembering routes arrives with the RouteStore (M4).
-            Command::SaveRoute(_) | Command::RecordFailure(_) => Vec::new(),
         })
     }
 }

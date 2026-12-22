@@ -35,25 +35,47 @@ fn regex_escape(text: &str) -> String {
     out
 }
 
-/// The selector a confirmed step is remembered by: type, exact name, window title.
+/// The window part of a remembered selector: the title's first segment, before " - ", with
+/// digit runs generalised. The rest of a title often names the account or the document, which
+/// must never reach `routes.json` (F15).
+pub(crate) fn window_pattern(title: &str) -> String {
+    let first = title.split(" - ").next().unwrap_or_default().trim();
+    let mut out = String::from("^");
+    let mut in_digits = false;
+    for c in first.chars() {
+        if c.is_ascii_digit() {
+            if !in_digits {
+                out.push_str("\\d+");
+            }
+            in_digits = true;
+        } else {
+            in_digits = false;
+            out.push_str(&regex_escape(&c.to_string()));
+        }
+    }
+    out
+}
+
+/// The selector a step is remembered by: type, exact name, the window's title pattern.
 fn selector_for(element: &Element, snapshot: &Snapshot) -> Selector {
     Selector {
         control_type: element.control_type,
         name: Some(element.name.clone()),
         name_pattern: None,
         automation_id: element.automation_id.clone(),
-        window_pattern: format!("^{}", regex_escape(&snapshot.window_title)),
+        window_pattern: window_pattern(&snapshot.window_title),
     }
 }
 
 impl Guide {
     pub(crate) fn start_learned(&mut self, route: LearnedRoute) -> Vec<Command> {
         let out = vec![
-            Command::Log { event: LogEvent::Goal, text: route.goal_kind.clone(), route_id: None },
+            Command::Log { event: LogEvent::Goal, text: route.goal_kind.clone(), route_id: None, goal_kind: None },
             Command::Log {
                 event: LogEvent::RouteChosen,
-                text: route.app_key.clone(),
+                text: "learned".into(),
                 route_id: Some(route.route_id.clone()),
+                goal_kind: None,
             },
         ];
         self.session = Some(Session { learned: Some(route), ..Session::default() });
@@ -79,7 +101,7 @@ impl Guide {
             return self.finish();
         }
         s.new_step();
-        if let Some(learned) = &s.learned {
+        if let (true, Some(learned)) = (s.replaying(), &s.learned) {
             let step = learned.steps[s.step].clone();
             return match step.kind {
                 StepKind::OnPc => {
@@ -130,11 +152,20 @@ impl Guide {
         s.refusals += 1;
         s.shown = None;
         s.staged = None;
+        let can_fall_back = s.replaying() && self.model_ready && s.goal.is_some() && s.plan.is_some();
+        if s.refusals >= MAX_REFUSALS && can_fall_back {
+            // The learned target no longer matches: the model proposes this step instead.
+            s.fallback = true;
+            s.refusals = 0;
+            s.pending = None;
+            out.push(self.ask_step(Some(reason.to_string())));
+            return out;
+        }
         if s.refusals >= MAX_REFUSALS {
             out.extend(self.route_failed());
             return out;
         }
-        if s.learned.is_some() {
+        if s.replaying() {
             out.push(Command::Observe { probe: None, after_ms: RETRY_MS });
         } else {
             s.pending = None;
@@ -252,7 +283,12 @@ impl Guide {
         if s.overridden {
             return self.show(snapshot, target, now_ms);
         }
-        let plan_step = s.plan.as_ref().and_then(|p| p.steps.get(s.step)).cloned();
+        let plan_step = s
+            .plan
+            .as_ref()
+            .and_then(|p| p.steps.get(s.step))
+            .or_else(|| s.learned.as_ref().and_then(|l| l.steps.get(s.step)).and_then(|st| st.plan_step.as_ref()))
+            .cloned();
         if let Some(install) = plan_step.as_ref().and_then(|p| p.install.clone()) {
             if s.install_facts.is_none() {
                 return vec![Command::InspectInstall(install)];
@@ -383,19 +419,26 @@ impl Guide {
             (None, Some(l)) => l.steps.get(s.step).map(|st| st.say.clone()).unwrap_or_default(),
             (None, None) => String::new(),
         };
-        if s.learned.is_none() {
-            let step = match (&s.pending, off_pc) {
-                (_, true) => Some(LearnedStep { kind: StepKind::OffPc, say: said.clone(), target: None, expect: None }),
-                (Some(p), false) if confirmed => Some(LearnedStep {
-                    kind: StepKind::OnPc,
-                    say: p.say.clone(),
-                    target: Some(p.selector.clone()),
-                    expect: Some(p.expect.clone()),
-                }),
-                _ => None,
-            };
-            s.confirmed_steps.extend(step);
-        }
+        // Every step reached is kept, confirmed or answered "yes, it worked", so a saved route has no gap.
+        let plan_step = s
+            .plan
+            .as_ref()
+            .and_then(|p| p.steps.get(s.step).cloned())
+            .or_else(|| s.learned.as_ref().and_then(|l| l.steps.get(s.step)).and_then(|st| st.plan_step.clone()));
+        let step = match (&s.pending, off_pc) {
+            (_, true) => {
+                Some(LearnedStep { kind: StepKind::OffPc, say: said.clone(), target: None, expect: None, plan_step })
+            }
+            (Some(p), false) => Some(LearnedStep {
+                kind: StepKind::OnPc,
+                say: p.say.clone(),
+                target: Some(p.selector.clone()),
+                expect: Some(p.expect.clone()),
+                plan_step,
+            }),
+            (None, false) => None,
+        };
+        s.confirmed_steps.extend(step);
         s.unconfirmed_in_row = if confirmed { 0 } else { s.unconfirmed_in_row + 1 };
         let failed = s.unconfirmed_in_row >= MAX_UNCONFIRMED_IN_ROW;
         let event = if confirmed { LogEvent::StepDone } else { LogEvent::StepUnconfirmed };
@@ -426,9 +469,7 @@ impl Guide {
                 (_, _, Some(said)) => vec![Command::Say(Text::Free(said))],
                 _ => Vec::new(),
             },
-            Button::Stuck if s.learned.is_none() && !s.off_pc_waiting => {
-                self.refuse("the person is stuck on this step")
-            }
+            Button::Stuck if !s.replaying() && !s.off_pc_waiting => self.refuse("the person is stuck on this step"),
             Button::Stuck => vec![say(TextKey::StuckNoted)],
             Button::Yes | Button::No => Vec::new(),
         }

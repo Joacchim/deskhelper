@@ -50,6 +50,10 @@ pub struct LearnedStep {
     pub target: Option<Selector>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expect: Option<Expectation>,
+    /// The plan step this step came from, for its administrator and install facts and for a
+    /// proposed step when the learned target no longer matches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_step: Option<crate::PlanStep>,
 }
 
 /// A route that reached its goal at least once; the M2 scenarios use the same shape.
@@ -67,6 +71,11 @@ pub struct LearnedRoute {
 }
 
 impl LearnedRoute {
+    /// Ranking score in 0..1: a failure lowers it and never removes the route (F14).
+    pub fn score(&self) -> f64 {
+        (f64::from(self.successes) + 1.0) / (f64::from(self.successes) + f64::from(self.failures) + 2.0)
+    }
+
     pub fn validate(&self) -> Result<(), Error> {
         if self.steps.is_empty() {
             return Err(Error::Invalid { field: "steps", reason: "at least one step".into() });

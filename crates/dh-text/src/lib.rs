@@ -66,6 +66,8 @@ text_keys! {
     ComeBackLater => "come_back_later",
     DidNotHear => "did_not_hear",
     StepOf => "step_of",
+    KnownRoute => "known_route",
+    ResumeOffer => "resume_offer",
 }
 
 fn catalogue() -> &'static HashMap<String, String> {
