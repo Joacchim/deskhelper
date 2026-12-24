@@ -13,7 +13,7 @@ use time::OffsetDateTime;
 
 use crate::{Button, Command, Event, Guide, Text};
 
-/// How long the microphone waits for an answer.
+/// How long the microphone waits for speech to start.
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Something the person did on the panel.
@@ -22,6 +22,8 @@ pub enum Input {
     Button(Button),
     /// Text typed in the panel instead of speaking.
     Text(String),
+    /// The panel was closed.
+    Closed,
 }
 
 /// Where the person's panel input comes from.
@@ -62,8 +64,8 @@ pub struct Runner<'a> {
     pub guide: Guide,
     pub ports: Ports<'a>,
     pub session_id: String,
-    /// How long one listen waits for speech or typed text.
-    pub listen_timeout: Duration,
+    /// The microphone failed once: every later answer is typed (D44).
+    mic_lost: bool,
     start: SystemTime,
 }
 
@@ -92,13 +94,14 @@ fn input_event(input: Input, now_ms: u64) -> Event {
     match input {
         Input::Button(button) => Event::Pressed { button, now_ms },
         Input::Text(text) => Event::Heard(Some(text)),
+        Input::Closed => Event::PanelClosed,
     }
 }
 
 impl<'a> Runner<'a> {
     pub fn new(guide: Guide, ports: Ports<'a>, session_id: String) -> Self {
         let start = ports.clock.now();
-        Self { guide, ports, session_id, listen_timeout: LISTEN_TIMEOUT, start }
+        Self { guide, ports, session_id, mic_lost: false, start }
     }
 
     fn now_ms(&self) -> u64 {
@@ -135,32 +138,25 @@ impl<'a> Runner<'a> {
         Ok(())
     }
 
-    fn listen(&mut self) -> Event {
+    /// The answer the microphone heard, if there is a usable one. Without one, nothing: the
+    /// run loop then waits for typed text or a button, with no time limit (D44).
+    fn listen(&mut self) -> Option<Event> {
         let now_ms = self.now_ms();
         if let Some(input) = self.ports.inputs.poll(now_ms) {
-            return input_event(input, now_ms);
+            return Some(input_event(input, now_ms));
         }
-        let heard = match self.ports.speech_in.as_deref_mut() {
-            Some(mic) => mic.listen(self.listen_timeout).unwrap_or_else(|e| {
-                tracing::warn!(error = %e, "listening failed");
-                None
-            }),
-            None => {
-                // No microphone: wait for typed text or a button, in short slices.
-                let slice = Duration::from_millis(100);
-                let mut waited = Duration::ZERO;
-                while waited < self.listen_timeout {
-                    self.ports.clock.sleep(slice);
-                    waited += slice;
-                    let now_ms = self.now_ms();
-                    if let Some(input) = self.ports.inputs.poll(now_ms) {
-                        return input_event(input, now_ms);
-                    }
-                }
-                None
+        if self.mic_lost {
+            return None;
+        }
+        let mic = self.ports.speech_in.as_deref_mut()?;
+        Some(match mic.listen(LISTEN_TIMEOUT) {
+            Ok(heard) => Event::Heard(heard),
+            Err(e) => {
+                tracing::warn!(error = %e, "listening failed, answers are typed from now on");
+                self.mic_lost = true;
+                Event::MicLost
             }
-        };
-        Event::Heard(heard)
+        })
     }
 
     fn observe(&mut self, probe: Option<dh_types::Point>, after_ms: u64) -> Vec<Event> {
@@ -229,7 +225,7 @@ impl<'a> Runner<'a> {
                 }
                 Vec::new()
             }
-            Command::Listen => vec![self.listen()],
+            Command::Listen => self.listen().into_iter().collect(),
             Command::ShowBox { rect, label } => {
                 self.ports.boxes.show(rect, &label)?;
                 Vec::new()

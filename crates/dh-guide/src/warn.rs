@@ -10,7 +10,6 @@ impl Guide {
     pub(crate) fn warning_answer(&mut self, text: Option<String>) -> Vec<Command> {
         let Some(text) = text else { return self.silence() };
         let Some(s) = self.session.as_mut() else { return Vec::new() };
-        s.silences = 0;
         let Some(waiting) = s.waiting else { return Vec::new() };
         let answer = classify(&text);
         match (waiting, answer) {

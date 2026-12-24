@@ -18,6 +18,7 @@ pub const COMMANDS: &str = "\
   /page <name>  jump to a page
   /screen       show the current page
   /done /repeat /stuck /yes /no   press a panel button
+  /close        close the panel (ends the session, resumable)
   /quit         leave";
 
 /// One line typed at the keyboard.
@@ -50,6 +51,7 @@ pub fn parse(line: &str) -> Line {
         ("/stuck", None) => Line::Input(Input::Button(Button::Stuck)),
         ("/yes", None) => Line::Input(Input::Button(Button::Yes)),
         ("/no", None) => Line::Input(Input::Button(Button::No)),
+        ("/close", None) => Line::Input(Input::Closed),
         ("/click", Some(r)) => r.parse().map_or_else(|_| Line::Unknown(line.to_string()), Line::Click),
         ("/page", Some(name)) => Line::Page(name.to_string()),
         _ => Line::Unknown(line.to_string()),

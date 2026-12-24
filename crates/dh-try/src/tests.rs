@@ -23,6 +23,7 @@ fn typed_lines_become_answers_buttons_or_commands() {
     assert_eq!(parse("  oui merci "), Line::Input(Input::Text("oui merci".into())));
     assert_eq!(parse("/done"), Line::Input(Input::Button(Button::Done)));
     assert_eq!(parse("/no"), Line::Input(Input::Button(Button::No)));
+    assert_eq!(parse("/close"), Line::Input(Input::Closed));
     assert_eq!(parse("/click 4"), Line::Click(4));
     assert_eq!(parse("/click four"), Line::Unknown("/click four".into()));
     assert_eq!(parse("/page summary"), Line::Page("summary".into()));
@@ -198,63 +199,4 @@ fn a_model_session_walks_the_pages_and_the_next_one_replays_it() {
     let second = play(dir.path(), model, &["je veux payer ma facture", "oui"], None);
     assert_eq!(second.asked, ["goal_question"], "the learned route needs no routes, plan or step");
     assert_eq!(second.boxes, ["Continue", "Pay now"]);
-}
-
-/// Typed text that arrives only after `at_ms`.
-struct TypesSlowly {
-    at_ms: u64,
-    text: Option<String>,
-}
-
-impl dh_guide::InputSource for TypesSlowly {
-    fn poll(&mut self, now_ms: u64) -> Option<Input> {
-        if now_ms >= self.at_ms {
-            self.text.take().map(Input::Text)
-        } else {
-            None
-        }
-    }
-}
-
-fn typed_goal_heard(wait: Duration) -> bool {
-    let dir = tempfile::tempdir().unwrap();
-    let clock = ManualClock::at(SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000));
-    let screen = screen();
-    let model = ScriptedModel::default();
-    model.reply("goal_question", GOAL);
-    let mut boxes = crate::term::TermBox(screen.clone());
-    let mut captions = RecordingCaptions::default();
-    let mut inputs = TypesSlowly { at_ms: 20_000, text: Some("je veux payer ma facture".into()) };
-    let mut log = SessionLog::new(dir.path().join("log"));
-    let roles = ModelRoles {
-        text: Assigned { model: "m".into(), tested_ok: true },
-        vision: None,
-        transcribe: None,
-        speak: None,
-    };
-    let ports = Ports {
-        screen: &screen,
-        capture: None,
-        boxes: &mut boxes,
-        captions: &mut captions,
-        speech_out: None,
-        speech_in: None,
-        inputs: &mut inputs,
-        log: &mut log,
-        clock: &clock,
-        model: Some((&model, &roles)),
-        provider_id: "test",
-        installs: None,
-        routes: None,
-    };
-    let mut runner = Runner::new(Guide::new(Default::default(), true), ports, "s".into());
-    runner.listen_timeout = wait;
-    runner.run(Event::HelpPressed).unwrap();
-    model.requests().iter().any(|r| r.kind == "goal_question")
-}
-
-#[test]
-fn a_goal_typed_after_20_s_is_heard_only_when_the_wait_is_longer() {
-    assert!(typed_goal_heard(Duration::from_secs(60)));
-    assert!(!typed_goal_heard(Duration::from_secs(8)));
 }

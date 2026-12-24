@@ -145,7 +145,6 @@ impl Guide {
             Answer::Yes => {
                 if let Some(s) = self.session.as_mut() {
                     s.waiting = None;
-                    s.silences = 0;
                 }
                 self.state = State::Guiding;
                 self.enter_step()

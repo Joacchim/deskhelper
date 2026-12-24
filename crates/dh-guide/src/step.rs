@@ -477,9 +477,6 @@ impl Guide {
 
     pub(crate) fn did_it_work_heard(&mut self, text: Option<String>) -> Vec<Command> {
         let Some(text) = text else { return self.silence() };
-        if let Some(s) = self.session.as_mut() {
-            s.silences = 0;
-        }
         match crate::answer::classify(&text) {
             crate::answer::Answer::Yes => self.next_step(false),
             crate::answer::Answer::No => self.answered(Button::No, 0),
@@ -505,7 +502,7 @@ impl Guide {
                     None => vec![Command::Observe { probe: None, after_ms: 0 }],
                 }
             }
-            Button::Repeat => vec![say(TextKey::DidItWork), Command::Listen],
+            Button::Repeat => self.question(),
             Button::Done | Button::Stuck => Vec::new(),
         }
     }

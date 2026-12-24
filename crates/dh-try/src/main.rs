@@ -8,7 +8,7 @@ mod term;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use dh_guide::{Event, Guide, Ports, Runner};
 use dh_model::{presets, role_tests, HttpTransport};
@@ -29,8 +29,7 @@ const USAGE: &str = "usage: dh-try [options]
   --voice             speak and listen through the provider (needs speech and transcription models)
   --route <file>      play a written step list instead, with no model (M2)
   --pages <file>      the recorded pages [scenarios/pay-bill.pages.json]
-  --dir <folder>      learned routes, log and profile.json [~/.local/share/dh-try]
-  --wait <seconds>    how long a question waits for an answer [60]";
+  --dir <folder>      learned routes, log and profile.json [~/.local/share/dh-try]";
 
 #[derive(Debug, Default)]
 struct Args {
@@ -41,7 +40,6 @@ struct Args {
     route: Option<PathBuf>,
     pages: Option<PathBuf>,
     dir: Option<PathBuf>,
-    wait: Option<u64>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -57,7 +55,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--route" => args.route = Some(value()?.into()),
             "--pages" => args.pages = Some(value()?.into()),
             "--dir" => args.dir = Some(value()?.into()),
-            "--wait" => args.wait = Some(value()?.parse().map_err(|_| "--wait takes whole seconds".to_string())?),
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
@@ -214,7 +211,6 @@ fn run(args: &Args) -> Result<(), String> {
         routes: Some(&store),
     };
     let mut runner = Runner::new(Guide::new(profile, model.is_some()), ports, String::new());
-    runner.listen_timeout = Duration::from_secs(args.wait.unwrap_or(60));
 
     println!("\n{COMMANDS}\n");
     show_page(&screen);

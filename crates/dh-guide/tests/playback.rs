@@ -69,6 +69,11 @@ struct Scripted(Vec<(u64, Button)>);
 
 impl InputSource for Scripted {
     fn poll(&mut self, now_ms: u64) -> Option<Input> {
+        // A waiting session never ends by itself (D44): the panel closes after an hour.
+        if self.0.is_empty() && now_ms >= 3_600_000 {
+            assert!(now_ms < 7_200_000, "the session outlived its closed panel");
+            return Some(Input::Closed);
+        }
         let i = self.0.iter().position(|(at, _)| *at <= now_ms)?;
         Some(Input::Button(self.0.remove(i).1))
     }

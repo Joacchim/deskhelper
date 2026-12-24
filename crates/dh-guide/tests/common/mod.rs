@@ -9,8 +9,7 @@ use std::time::SystemTime;
 
 use dh_guide::{Event, Guide, Input, InputSource, Ports, Runner};
 use dh_ports::fakes::{
-    FakeCapture, FakeScreen, Frame, ManualClock, RecordingBox, RecordingCaptions, RecordingSpeech, ScriptedListener,
-    ScriptedModel,
+    FakeCapture, FakeScreen, Frame, ManualClock, RecordingBox, RecordingCaptions, RecordingSpeech, ScriptedModel,
 };
 use dh_store::{RouteStore, SessionLog};
 use dh_text::{fr, TextKey};
@@ -84,10 +83,44 @@ pub fn step(say: &str) -> String {
     )
 }
 
-pub struct NoInput;
-impl InputSource for NoInput {
-    fn poll(&mut self, _: u64) -> Option<Input> {
-        None
+/// When the panel closes if nothing else ended the session: a waiting session never ends by itself (D44).
+pub const CLOSED_AT_MS: u64 = 3_600_000;
+
+/// Panel inputs at given times, then the panel closing.
+pub struct Timed(pub Vec<(u64, Input)>);
+impl InputSource for Timed {
+    fn poll(&mut self, now_ms: u64) -> Option<Input> {
+        assert!(now_ms < 2 * CLOSED_AT_MS, "the session outlived its closed panel");
+        let i = self.0.iter().position(|(at, _)| *at <= now_ms)?;
+        Some(self.0.remove(i).1)
+    }
+}
+
+/// The microphone a session gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mic {
+    Scripted,
+    Absent,
+    /// Fails from the first listen.
+    Fails,
+}
+
+/// Queued answers, where `""` is a silence; then silence. A silence lasts the whole listen.
+pub struct Answers(pub std::collections::VecDeque<String>, pub Arc<ManualClock>);
+impl dh_ports::SpeechIn for Answers {
+    fn listen(&mut self, timeout: std::time::Duration) -> dh_ports::PortResult<Option<String>> {
+        let answer = self.0.pop_front().filter(|a| !a.is_empty());
+        if answer.is_none() {
+            dh_ports::Clock::sleep(self.1.as_ref(), timeout);
+        }
+        Ok(answer)
+    }
+}
+
+pub struct BrokenMic;
+impl dh_ports::SpeechIn for BrokenMic {
+    fn listen(&mut self, _: std::time::Duration) -> dh_ports::PortResult<Option<String>> {
+        Err(dh_ports::PortError::new("SpeechIn", false, "no microphone"))
     }
 }
 
@@ -116,6 +149,8 @@ pub struct Setup {
     pub model: ScriptedModel,
     pub profile: Profile,
     pub vision_ok: bool,
+    pub inputs: Vec<(u64, Input)>,
+    pub mic: Mic,
 }
 
 pub fn setup(frames: Vec<(u64, Snapshot)>, answers: Vec<&'static str>) -> Setup {
@@ -125,6 +160,8 @@ pub fn setup(frames: Vec<(u64, Snapshot)>, answers: Vec<&'static str>) -> Setup 
         model: ScriptedModel::default(),
         profile: Profile::default(),
         vision_ok: false,
+        inputs: Vec::new(),
+        mic: Mic::Scripted,
     }
 }
 
@@ -148,8 +185,10 @@ pub fn play_in(dir: &Path, session: &str, at_s: u64, s: Setup) -> Outcome {
     let mut boxes = RecordingBox::default();
     let mut captions = RecordingCaptions::default();
     let mut speech = RecordingSpeech::default();
-    let mut mic = ScriptedListener { answers: s.answers.into_iter().map(String::from).collect() };
-    let mut inputs = NoInput;
+    let mut mic = Answers(s.answers.into_iter().map(String::from).collect(), clock.clone());
+    let mut broken = BrokenMic;
+    let mut inputs = Timed(s.inputs);
+    inputs.0.push((CLOSED_AT_MS, Input::Closed));
     let mut log = SessionLog::new(dir.join("log"));
     let store = RouteStore::new(dir);
     let roles = roles(s.vision_ok);
@@ -160,7 +199,11 @@ pub fn play_in(dir: &Path, session: &str, at_s: u64, s: Setup) -> Outcome {
             boxes: &mut boxes,
             captions: &mut captions,
             speech_out: Some(&mut speech),
-            speech_in: Some(&mut mic),
+            speech_in: match s.mic {
+                Mic::Scripted => Some(&mut mic),
+                Mic::Absent => None,
+                Mic::Fails => Some(&mut broken),
+            },
             inputs: &mut inputs,
             log: &mut log,
             clock: clock.as_ref(),

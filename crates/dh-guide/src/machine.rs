@@ -12,7 +12,7 @@ use dh_types::{
 pub const MAX_REFUSALS: u32 = 3;
 /// Steps in a row the person confirmed but the checker did not, that fail the route (D19).
 pub const MAX_UNCONFIRMED_IN_ROW: u32 = 2;
-/// Silences in a row after which a question is dropped.
+/// Silences in a row after which deskhelper stops listening and the question waits (D44).
 pub(crate) const MAX_SILENCES: u32 = 2;
 
 /// Delay between observations while the box is shown (D14).
@@ -82,6 +82,10 @@ pub enum Event {
     LearnedFound(Vec<LearnedRoute>),
     /// The latest session in the log, when it was left unfinished.
     UnfinishedFound(Option<Unfinished>),
+    /// The person closed the panel: the session ends, resumable (D44).
+    PanelClosed,
+    /// The microphone failed; answers are typed from now on (D44).
+    MicLost,
 }
 
 /// A sentence for the person: from the catalogue, filled in, or written by the model or a route.
@@ -322,9 +326,33 @@ impl Guide {
         self.state = State::Idle;
     }
 
+    /// No log line: the session stays unfinished, so the next help press offers it (F29).
+    fn panel_closed(&mut self) -> Vec<Command> {
+        if self.session.is_none() {
+            return Vec::new();
+        }
+        self.end();
+        vec![Command::HideBox]
+    }
+
+    fn mic_lost(&self) -> Vec<Command> {
+        if self.session.is_none() {
+            return Vec::new();
+        }
+        vec![say(TextKey::MicLost)]
+    }
+
     pub fn handle(&mut self, event: Event) -> Vec<Command> {
         use State as S;
+        if matches!(event, Event::Heard(Some(_)) | Event::Pressed { .. }) {
+            if let Some(s) = self.session.as_mut() {
+                s.silences = 0;
+            }
+        }
         match (self.state, event) {
+            (_, Event::PanelClosed) => self.panel_closed(),
+            (_, Event::MicLost) => self.mic_lost(),
+            (S::AskingGoal, Event::Pressed { button: Button::Repeat, .. }) => self.question(),
             (S::Idle, Event::HelpPressed) if self.model_ready => self.offer_resume(),
             (S::OfferingResume, Event::UnfinishedFound(u)) => self.unfinished_found(u),
             (S::OfferingResume, Event::Heard(text)) => self.resume_answer(text),
@@ -373,16 +401,20 @@ impl Guide {
             Button::Yes | Button::Done => "oui",
             Button::No => "non",
             Button::Stuck => "je ne sais pas",
-            Button::Repeat => return self.repeat_question(),
+            Button::Repeat => return self.question(),
         };
         self.handle(Event::Heard(Some(word.to_string())))
     }
 
-    fn repeat_question(&self) -> Vec<Command> {
+    /// The pending question, said again, then listening. « Répéter » calls it too: as a
+    /// button press, it has already reset the silences, so listening resumes (D44).
+    pub(crate) fn question(&self) -> Vec<Command> {
         if self.state == State::OfferingResume {
             return self.resume_question();
         }
         let key = match (self.state, self.session.as_ref().and_then(|s| s.waiting)) {
+            (State::AskingGoal, _) => TextKey::WhatToDo,
+            (State::AskingDidItWork, _) => TextKey::DidItWork,
             (State::ConfirmingGoal, _) => TextKey::IsThatRight,
             (_, Some(Waiting::AdminNeeded)) => TextKey::AdminUnexpected,
             (_, Some(Waiting::RemoteWho)) => TextKey::RemoteWhoAsked,

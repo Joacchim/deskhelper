@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use dh_guide::{classify, Answer};
+use dh_guide::{classify, Answer, Button, Input};
 use dh_ports::Part;
 use dh_text::{fr_with, TextKey};
 use dh_types::{ControlType, Helper, LogEvent, Rect};
@@ -47,12 +47,62 @@ fn no_means_the_goal_is_asked_again() {
     assert!(o.said(TextKey::GoalReached));
 }
 
+fn count(o: &Outcome, key: TextKey) -> usize {
+    o.captions.iter().filter(|c| *c == dh_text::fr(key)).count()
+}
+
 #[test]
-fn two_silences_end_the_session_without_asking_the_model() {
+fn two_silences_leave_the_question_waiting_until_the_panel_closes() {
     let o = play(setup(vec![(0, login())], vec![]));
-    assert!(o.said(TextKey::DidNotHear));
-    assert!(o.said(TextKey::ComeBackLater));
+    assert_eq!(count(&o, TextKey::DidNotHear), 1);
+    assert_eq!(count(&o, TextKey::WhatToDo), 2, "the question is said again once");
+    assert_eq!(count(&o, TextKey::WaitingForYou), 1);
+    assert!(!o.said(TextKey::ComeBackLater));
     assert!(o.requests.is_empty());
+    assert!(!o.events().contains(&LogEvent::SessionEnd), "only closing the panel ended it");
+}
+
+#[test]
+fn an_answer_gives_the_next_question_its_own_repeat() {
+    let s = setup(vec![(0, login())], vec!["", "je veux payer ma facture", ""]);
+    s.model.reply("goal_question", GOAL);
+    let o = play(s);
+    assert_eq!(count(&o, TextKey::DidNotHear), 2, "the confirmation is said again too");
+    assert_eq!(count(&o, TextKey::IsThatRight), 2);
+}
+
+#[test]
+fn repeat_after_the_wait_asks_and_listens_again() {
+    let mut s = setup(vec![(0, login())], vec![]);
+    s.inputs = vec![(600_000, Input::Button(Button::Repeat))];
+    let o = play(s);
+    assert_eq!(count(&o, TextKey::WhatToDo), 4);
+    assert_eq!(count(&o, TextKey::DidNotHear), 2, "listening again after Répéter");
+    assert_eq!(count(&o, TextKey::WaitingForYou), 2);
+}
+
+#[test]
+fn without_a_microphone_a_goal_typed_ten_minutes_later_is_heard() {
+    let mut s = setup(vec![(0, login())], vec![]);
+    s.mic = Mic::Absent;
+    s.inputs = vec![(600_000, Input::Text("je veux payer ma facture".into()))];
+    s.model.reply("goal_question", GOAL);
+    let o = play(s);
+    assert!(!o.said(TextKey::DidNotHear), "typing has no silence");
+    assert_eq!(o.requests.iter().filter(|r| r.kind == "goal_question").count(), 1);
+    assert!(o.said(TextKey::IsThatRight));
+}
+
+#[test]
+fn a_failing_microphone_is_said_once_and_answers_are_typed() {
+    let mut s = setup(vec![(0, login())], vec![]);
+    s.mic = Mic::Fails;
+    s.inputs = vec![(5_000, Input::Text("je veux payer ma facture".into())), (6_000, Input::Text("oui".into()))];
+    s.model.reply("goal_question", GOAL);
+    let o = play(s);
+    assert_eq!(count(&o, TextKey::MicLost), 1);
+    assert!(o.said(TextKey::IsThatRight));
+    assert!(o.requests.iter().any(|r| r.kind == "routes"), "the typed oui confirmed the goal");
 }
 
 #[test]

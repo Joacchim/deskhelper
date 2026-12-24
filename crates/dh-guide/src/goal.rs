@@ -14,31 +14,15 @@ impl Guide {
         vec![say(TextKey::WhatToDo), Command::Listen]
     }
 
-    /// Silence: ask again once, then leave the question.
+    /// Silence: the question once more, then it waits for a typed answer or a button (D44).
     pub(crate) fn silence(&mut self) -> Vec<Command> {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         s.silences += 1;
         if s.silences >= MAX_SILENCES {
-            return self.give_up_on_silence();
+            return vec![say(TextKey::WaitingForYou)];
         }
         let mut out = vec![say(TextKey::DidNotHear)];
-        if self.state == State::AskingDidItWork {
-            out.push(say(TextKey::DidItWork));
-        }
-        out.push(Command::Listen);
-        out
-    }
-
-    fn give_up_on_silence(&mut self) -> Vec<Command> {
-        if self.state == crate::State::Warning {
-            // Silence is never consent to a warned step.
-            return self.route_stopped();
-        }
-        let mut out = vec![Command::HideBox, say(TextKey::ComeBackLater), self.log(LogEvent::SessionEnd, "silence")];
-        if self.session.as_ref().is_some_and(|s| s.shown.is_none()) {
-            out.remove(0);
-        }
-        self.end();
+        out.extend(self.question());
         out
     }
 
@@ -55,7 +39,6 @@ impl Guide {
     pub(crate) fn goal_heard(&mut self, text: Option<String>) -> Vec<Command> {
         let Some(text) = text else { return self.silence() };
         let Some(s) = self.session.as_mut() else { return Vec::new() };
-        s.silences = 0;
         s.conversation.push(Turn { from_person: true, text });
         vec![say(TextKey::Thinking), Command::AskGoal(s.conversation.clone())]
     }
@@ -78,7 +61,6 @@ impl Guide {
     pub(crate) fn goal_confirmed(&mut self, text: Option<String>) -> Vec<Command> {
         let Some(text) = text else { return self.silence() };
         let Some(s) = self.session.as_mut() else { return Vec::new() };
-        s.silences = 0;
         match classify(&text) {
             Answer::Yes => {
                 let (goal, goal_kind) = s.goal.clone().unwrap_or_default();

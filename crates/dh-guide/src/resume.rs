@@ -31,7 +31,6 @@ impl Guide {
     pub(crate) fn resume_answer(&mut self, text: Option<String>) -> Vec<Command> {
         let Some(text) = text else { return self.silence() };
         let Some(s) = self.session.as_mut() else { return Vec::new() };
-        s.silences = 0;
         let Some(u) = s.resume.clone() else { return self.start_goal() };
         match classify(&text) {
             Answer::Yes => {

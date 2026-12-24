@@ -211,3 +211,19 @@ fn a_step_answered_yes_it_worked_is_kept_in_the_saved_route() {
     let stored = RouteStore::new(dir.path()).best("pay_bill").unwrap();
     assert_eq!(stored[0].steps.len(), 1);
 }
+
+#[test]
+fn closing_the_panel_while_guiding_hides_the_box_and_the_task_is_offered_next_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = setup(vec![(0, login())], vec!["payer ma facture d'eau", "oui", "oui"]);
+    happy_model(&s.model);
+    s.model.reply("step", step("Cliquez sur Continuer"));
+    s.inputs = vec![(10_000, dh_guide::Input::Closed)];
+    let o = play_in(dir.path(), "s1", 0, s);
+    assert!(o.box_shown());
+    assert_eq!(o.boxes.last(), Some(&None), "the box goes with the panel");
+    assert!(!o.events().contains(&LogEvent::SessionEnd));
+
+    let o2 = play_in(dir.path(), "s2", 3_600, setup(vec![(0, login())], vec![]));
+    assert!(o2.captions[0].starts_with("La dernière fois"), "{:?}", o2.captions);
+}

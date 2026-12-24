@@ -65,6 +65,8 @@ text_keys! {
     PersonalInfoQuestion => "personal_info_question",
     ComeBackLater => "come_back_later",
     DidNotHear => "did_not_hear",
+    WaitingForYou => "waiting_for_you",
+    MicLost => "mic_lost",
     StepOf => "step_of",
     KnownRoute => "known_route",
     ResumeOffer => "resume_offer",

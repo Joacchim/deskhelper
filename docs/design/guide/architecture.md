@@ -582,11 +582,13 @@ stateDiagram-v2
 
 Caption: one session from the help button to the goal. **Every exit from Guiding passes through a state the person can see.**
 
+Closing the panel returns any state to Idle and leaves the session resumable; silence never leaves a state (D44).
+
 `Guide::handle` takes one `Event` and returns `Command`s:
 
 - **Events:**
-  - from the person: `HelpPressed`, `Heard(String)`, `Button(Done | Repeat | Stuck)`;
-  - from the runner: `SnapshotTaken`, `ModelReplied`, `Checked`, `StepSeen`, `StepTimedOut`, `PortFailed`.
+  - from the person: `HelpPressed`, `Heard(String)`, `Button(Done | Repeat | Stuck)`, `PanelClosed`;
+  - from the runner: `SnapshotTaken`, `ModelReplied`, `Checked`, `StepSeen`, `StepTimedOut`, `PortFailed`, `MicLost`.
 - **Commands:**
   - to the person: `Say(TextKey | String)`, `ShowBox(Rect, label)`, `HideBox`, `ShowPicture`;
   - to the runner: `TakeSnapshot`, `AskModel(request)`, `CheckBefore(proposal)`, `WatchAfter(expectation)`, `Listen`;
@@ -1026,6 +1028,22 @@ Status: taken.
   - Recognition quality for older speakers is uncertain, so the provider implementation on the active provider's speech models (D23) stays possible. Windows speech remains the default, and the provider one sends the person's voice off the PC, so it is switched on in settings, never by default.
 - **Rejected:** committing to one engine now.
 - **Cost accepted:** an interface to maintain before a second implementation exists.
+
+#### D44 — Only the person ends a session; silence and a missing microphone never do
+
+Status: taken.
+
+1. **No microphone:** when none is found at start, the person answers by typing in the panel or with its buttons. A question then waits with no time limit.
+2. **Microphone lost:** when the microphone fails during a session, deskhelper says `mic_lost` once, and the rest of the session is typed.
+3. **Silence:** with a microphone, a question met by silence is said again once, after `did_not_hear`. After a second silence, deskhelper says `waiting_for_you` and stops listening. The question stays on the panel, answered by typing or a button. « Répéter » asks it again and listens again.
+4. **Closing:** closing the panel ends the session and hides the box. The session stays unfinished in the log, so the next help press offers to resume it (F29).
+5. **Updates:** an open session holds back an update for as long as it stays open (D42).
+
+- **Why:** a session that ends while the person is still in front of it leaves them alone mid-task. A person who stepped away finds the question still waiting.
+- **Rejected:**
+  - Ending a session after a run of silences: it decides for the person.
+  - Closing a waiting session for an update after a period of inactivity: the update can wait.
+- **Cost accepted:** a session left open delays updates, for days if the panel stays open.
 
 ### Panel and process
 
