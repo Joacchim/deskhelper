@@ -45,7 +45,7 @@ Caption: the milestones form one chain, each needing the one before. **Real help
 | M1 deskhelper installs itself and keeps itself up to date | The person installs it alone and sees the help button, and the signing key can be rotated by update; the guide guides nothing yet. | F01, F04, F05 |
 | M2 The guide points at each step of a written step list and confirms it | On the pilot PC, the box, the checks, the reveal hints and the log work on the test scenarios; the group sees no change. | F17, F18, F19, F20, F22, F23, F27, F28 |
 | M3 The guide understands a spoken goal and guides it with the person's AI account | Spoken help on any goal, with redaction and the safety rules; nothing is remembered between sessions. | F02, F03, F06, F07, F08, F09, F10, F12, F13, F21, F24, F25, F26 |
-| M4 The guide remembers what worked and switches routes when one fails | Completed routes are reused and ranked, and an interrupted task can be resumed; routes stay on the PC. | F11, F14, F15, F29 |
+| M4 The guide remembers what worked and switches routes when one fails | Completed routes are reused and ranked, and an interrupted task can be resumed; routes stay on the PC. | F11, F14, F15, F29, F30 |
 | M5 Remembered routes move between PCs by file | Export and import of remembered routes; nothing is shared automatically. | F16 |
 
 ### Orderings, and what forces them
@@ -70,7 +70,7 @@ They stay as regression scenarios for every later milestone.
 
 ### Final feature set
 
-v1 is all of F01–F29. Its acceptance statement: on a group member's PC, the person completes each reference task unaided, from the help button to the goal:
+v1 is all of F01–F30. Its acceptance statement: on a group member's PC, the person completes each reference task unaided, from the help button to the goal:
 
 - pay a bill online;
 - change an account email;

@@ -18,6 +18,7 @@ pub const COMMANDS: &str = "\
   /page <name>  jump to a page
   /screen       show the current page
   /done /repeat /stuck /yes /no   press a panel button
+  /thanks /retry /abandon /helper  press a button deskhelper offers
   /close        close the panel (ends the session, resumable)
   /quit         leave";
 
@@ -51,6 +52,10 @@ pub fn parse(line: &str) -> Line {
         ("/stuck", None) => Line::Input(Input::Button(Button::Stuck)),
         ("/yes", None) => Line::Input(Input::Button(Button::Yes)),
         ("/no", None) => Line::Input(Input::Button(Button::No)),
+        ("/thanks", None) => Line::Input(Input::Button(Button::Thanks)),
+        ("/retry", None) => Line::Input(Input::Button(Button::Retry)),
+        ("/abandon", None) => Line::Input(Input::Button(Button::Abandon)),
+        ("/helper", None) => Line::Input(Input::Button(Button::AskHelper)),
         ("/close", None) => Line::Input(Input::Closed),
         ("/click", Some(r)) => r.parse().map_or_else(|_| Line::Unknown(line.to_string()), Line::Click),
         ("/page", Some(name)) => Line::Page(name.to_string()),
@@ -158,5 +163,53 @@ impl Captions for TermCaptions {
     fn picture(&mut self, hint: &PictureHint) -> PortResult<()> {
         println!("  🖼 picture of a {}: {}", hint.device, hint.label);
         Ok(())
+    }
+    fn document(&mut self, text: &str) -> PortResult<()> {
+        println!("  ┌ document");
+        for line in text.lines() {
+            println!("  │ {line}");
+        }
+        println!("  └");
+        Ok(())
+    }
+    fn offer(&mut self, buttons: &[(Button, String)]) -> PortResult<()> {
+        for (button, label) in buttons {
+            println!("  [{label}]  type {}", button_command(*button));
+        }
+        Ok(())
+    }
+    fn close(&mut self) -> PortResult<()> {
+        println!("  panel closed");
+        Ok(())
+    }
+}
+
+/// Prints the draft a mail program would open, and answers that it is open.
+pub struct TermMail;
+
+impl dh_ports::MailDraft for TermMail {
+    fn open(&mut self, draft: &dh_ports::Draft) -> PortResult<dh_ports::Drafted> {
+        println!("  ✉ draft to {}", draft.to.as_deref().unwrap_or("(nobody yet)"));
+        println!("    subject: {}", draft.subject);
+        println!("    attached: {}", draft.attachment.display());
+        for line in draft.body.lines() {
+            println!("    {line}");
+        }
+        Ok(dh_ports::Drafted::Opened)
+    }
+}
+
+/// The command that presses `button`.
+pub fn button_command(button: Button) -> &'static str {
+    match button {
+        Button::Done => "/done",
+        Button::Repeat => "/repeat",
+        Button::Stuck => "/stuck",
+        Button::Yes => "/yes",
+        Button::No => "/no",
+        Button::Thanks => "/thanks",
+        Button::Retry => "/retry",
+        Button::Abandon => "/abandon",
+        Button::AskHelper => "/helper",
     }
 }

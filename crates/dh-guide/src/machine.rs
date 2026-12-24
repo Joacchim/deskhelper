@@ -1,8 +1,11 @@
+use std::path::PathBuf;
+
 use dh_check::{RevealHint, Watcher};
 use dh_model::{GoalTurn, Turn};
-use dh_ports::Hit;
+use dh_ports::{Draft, Drafted, Hit};
 use dh_safety::{RemoteAsker, RuleSet};
 use dh_text::TextKey;
+pub use dh_types::Button;
 use dh_types::{
     Element, Expectation, InstallFacts, InstallTarget, LearnedRoute, LearnedStep, LogEvent, PictureHint, Point,
     Profile, Rect, Route, RoutePlan, RouteProposal, Selector, Snapshot, StepProposal, Unfinished,
@@ -35,15 +38,12 @@ pub enum State {
     Guiding,
     AskingDidItWork,
     Warning,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Button {
+    /// The goal is reached and logged; the panel waits for the person's thanks (D45).
     Done,
-    Repeat,
-    Stuck,
-    Yes,
-    No,
+    /// No route left or the model unreachable: retry, give up or ask a helper (D45).
+    Blocked,
+    /// The helper summary is shown; the session stays unfinished (D45).
+    HelperSummary,
 }
 
 /// Something that happened, from the person or from the runner. `now_ms` counts from the
@@ -75,8 +75,10 @@ pub enum Event {
         proposal: StepProposal,
         snapshot: Snapshot,
     },
-    /// The model could not be reached, or replied malformed twice.
+    /// The model replied malformed twice.
     ModelFailed,
+    /// The model could not be reached (D45).
+    ModelUnreachable,
     InstallInspected(InstallFacts),
     /// The RouteStore's learned routes for the goal kind, best first.
     LearnedFound(Vec<LearnedRoute>),
@@ -84,6 +86,12 @@ pub enum Event {
     UnfinishedFound(Option<Unfinished>),
     /// The person closed the panel: the session ends, resumable (D44).
     PanelClosed,
+    /// The helper summary, and its PDF when it could be written.
+    SummaryWritten {
+        text: String,
+        file: Option<PathBuf>,
+    },
+    Drafted(Drafted),
     /// The microphone failed; answers are typed from now on (D44).
     MicLost,
 }
@@ -152,6 +160,37 @@ pub enum Command {
     CloseSession {
         session: String,
     },
+    /// Show these buttons in place of the step buttons; none brings the step buttons back.
+    Offer(Vec<(Button, Text)>),
+    ClosePanel,
+    /// Build the helper summary from this session's log entries and write its PDF.
+    WriteSummary {
+        helper: String,
+    },
+    /// Show a longer text, not spoken.
+    ShowDocument(String),
+    OpenDraft(Draft),
+    /// Log under a new session id from now on.
+    NewSession,
+}
+
+/// Why the session is blocked, and what « Réessayer » does (D45).
+#[derive(Debug, Clone)]
+pub(crate) enum Blocked {
+    /// No route left: retry the stopped route at its step, or look for routes again.
+    NoRoute,
+    /// The model was unreachable: send `ask` again, back in `state`.
+    Model { state: State, ask: Command },
+}
+
+/// Where the last failed route stopped, so « Réessayer » goes back there (D45).
+#[derive(Debug, Clone)]
+pub(crate) struct Stopped {
+    pub route: Option<Route>,
+    pub plan: Option<RoutePlan>,
+    pub learned: Option<LearnedRoute>,
+    pub step: usize,
+    pub confirmed_steps: Vec<LearnedStep>,
 }
 
 /// What a warning or question waits for the person to answer.
@@ -229,6 +268,11 @@ pub(crate) struct Session {
     /// Route and step to resume at, once the learned routes are known.
     pub resume_at: Option<(String, usize)>,
     pub confirmed_steps: Vec<LearnedStep>,
+    /// The last model request and the state it was sent from.
+    pub last_ask: Option<(State, Command)>,
+    pub stopped: Option<Stopped>,
+    pub blocked: Option<Blocked>,
+    pub summary_file: Option<PathBuf>,
 }
 
 impl Session {
@@ -331,7 +375,12 @@ impl Guide {
         if self.session.is_none() {
             return Vec::new();
         }
+        // A reached goal already hid the box and logged its end (D45).
+        let done = self.state == State::Done;
         self.end();
+        if done {
+            return Vec::new();
+        }
         vec![Command::HideBox]
     }
 
@@ -343,12 +392,28 @@ impl Guide {
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Command> {
-        use State as S;
         if matches!(event, Event::Heard(Some(_)) | Event::Pressed { .. }) {
             if let Some(s) = self.session.as_mut() {
                 s.silences = 0;
             }
         }
+        let out = self.dispatch(event);
+        if let Some(ask) = out.iter().rev().find(|c| {
+            matches!(
+                c,
+                Command::AskGoal(_) | Command::AskRoutes { .. } | Command::AskPlan { .. } | Command::AskStep { .. }
+            )
+        }) {
+            let state = self.state;
+            if let Some(s) = self.session.as_mut() {
+                s.last_ask = Some((state, ask.clone()));
+            }
+        }
+        out
+    }
+
+    fn dispatch(&mut self, event: Event) -> Vec<Command> {
+        use State as S;
         match (self.state, event) {
             (_, Event::PanelClosed) => self.panel_closed(),
             (_, Event::MicLost) => self.mic_lost(),
@@ -381,6 +446,13 @@ impl Guide {
             (S::AskingDidItWork, Event::Pressed { button, now_ms }) => self.answered(button, now_ms),
             (S::AskingDidItWork, Event::Heard(text)) => self.did_it_work_heard(text),
             (S::AskingGoal | S::ChoosingRoute | S::Planning | S::Guiding, Event::ModelFailed) => self.model_failed(),
+            (S::AskingGoal | S::ChoosingRoute | S::Planning | S::Guiding, Event::ModelUnreachable) => {
+                self.model_unreachable()
+            }
+            (S::Done, Event::Pressed { button: Button::Thanks, .. }) => self.thanked(),
+            (S::Blocked, Event::Pressed { button, .. }) => self.blocked_pressed(button),
+            (S::HelperSummary, Event::SummaryWritten { text, file }) => self.summary_written(text, file),
+            (S::HelperSummary, Event::Drafted(drafted)) => self.drafted(drafted),
             _ => Vec::new(),
         }
     }
@@ -390,9 +462,7 @@ impl Guide {
             // A second malformed step reply counts as a refused proposal (D19).
             return self.refuse("the reply was malformed");
         }
-        let out = vec![say(TextKey::ModelUnavailable), self.log(LogEvent::SessionEnd, "model_unavailable")];
-        self.end();
-        out
+        self.model_unreachable()
     }
 
     /// Buttons answer questions like spoken words.
@@ -402,6 +472,7 @@ impl Guide {
             Button::No => "non",
             Button::Stuck => "je ne sais pas",
             Button::Repeat => return self.question(),
+            Button::Thanks | Button::Retry | Button::Abandon | Button::AskHelper => return Vec::new(),
         };
         self.handle(Event::Heard(Some(word.to_string())))
     }

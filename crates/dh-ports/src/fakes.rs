@@ -301,11 +301,14 @@ impl crate::BoxDrawer for RecordingBox {
     }
 }
 
-/// Records every caption and picture shown.
+/// Records every caption, picture and button offer shown, and each closing.
 #[derive(Debug, Default)]
 pub struct RecordingCaptions {
     pub shown: Vec<String>,
     pub pictures: Vec<dh_types::PictureHint>,
+    pub offers: Vec<Vec<(dh_types::Button, String)>>,
+    pub documents: Vec<String>,
+    pub closed: usize,
 }
 
 impl crate::Captions for RecordingCaptions {
@@ -316,6 +319,41 @@ impl crate::Captions for RecordingCaptions {
     fn picture(&mut self, hint: &dh_types::PictureHint) -> PortResult<()> {
         self.pictures.push(hint.clone());
         Ok(())
+    }
+    fn document(&mut self, text: &str) -> PortResult<()> {
+        self.documents.push(text.to_string());
+        Ok(())
+    }
+    fn offer(&mut self, buttons: &[(dh_types::Button, String)]) -> PortResult<()> {
+        self.offers.push(buttons.to_vec());
+        Ok(())
+    }
+    fn close(&mut self) -> PortResult<()> {
+        self.closed += 1;
+        Ok(())
+    }
+}
+
+/// Records every draft and answers `answer`; the attachment's bytes are kept, since the file
+/// may be replaced later.
+#[derive(Debug)]
+pub struct RecordingDrafts {
+    pub answer: crate::Drafted,
+    pub drafts: Vec<(crate::Draft, Vec<u8>)>,
+}
+
+impl RecordingDrafts {
+    pub fn answering(answer: crate::Drafted) -> Self {
+        Self { answer, drafts: Vec::new() }
+    }
+}
+
+impl crate::MailDraft for RecordingDrafts {
+    fn open(&mut self, draft: &crate::Draft) -> PortResult<crate::Drafted> {
+        let bytes = std::fs::read(&draft.attachment)
+            .map_err(|e| crate::PortError::new("MailDraft", false, format!("attachment unreadable: {e}")))?;
+        self.drafts.push((draft.clone(), bytes));
+        Ok(self.answer)
     }
 }
 
@@ -355,7 +393,13 @@ impl ScriptedModel {
     pub fn requests(&self) -> Vec<crate::ChatRequest> {
         self.requests.lock().map(|r| r.clone()).unwrap_or_default()
     }
+    /// The next request of `kind` finds the model unreachable; later ones get their replies.
+    pub fn unreachable_once(&self, kind: &'static str) {
+        self.reply(kind, UNREACHABLE);
+    }
 }
+
+const UNREACHABLE: &str = "\u{0}unreachable";
 
 impl crate::ModelTransport for ScriptedModel {
     fn chat(&self, request: &crate::ChatRequest) -> PortResult<crate::ChatReply> {
@@ -363,8 +407,11 @@ impl crate::ModelTransport for ScriptedModel {
             r.push(request.clone());
         }
         let text = self.replies.lock().ok().and_then(|mut r| r.get_mut(request.kind).and_then(|q| q.pop_front()));
-        text.map(|text| crate::ChatReply { text })
-            .ok_or_else(|| PortError::new("ModelTransport", false, format!("no scripted reply for {}", request.kind)))
+        match text {
+            Some(text) if text == UNREACHABLE => Err(PortError::new("ModelTransport", true, "unreachable")),
+            Some(text) => Ok(crate::ChatReply { text }),
+            None => Err(PortError::new("ModelTransport", false, format!("no scripted reply for {}", request.kind))),
+        }
     }
     fn transcribe(&self, _model: &str, _audio: &crate::Audio) -> PortResult<String> {
         self.transcript.clone().ok_or_else(|| PortError::new("ModelTransport", false, "no transcript"))

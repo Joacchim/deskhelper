@@ -41,7 +41,7 @@ fn config_and_profile_round_trip() {
     let s = Settings::new(dir.path());
     s.save_config(&config()).unwrap();
     let mut p = Profile::default();
-    p.helpers.push(Helper { label: "Marie".into(), relation: None });
+    p.helpers.push(Helper { label: "Marie".into(), relation: None, email: None });
     s.save_profile(&p).unwrap();
     assert_eq!(s.config().unwrap(), Some(config()));
     assert_eq!(s.profile().unwrap(), p);

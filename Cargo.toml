@@ -48,6 +48,7 @@ tempfile = "3"
 regex = "1"
 png = "0.17"
 base64 = "0.22"
+pdf-writer = "0.16"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

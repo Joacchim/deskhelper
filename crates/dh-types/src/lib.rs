@@ -4,6 +4,7 @@
 mod error;
 mod log;
 mod model;
+mod panel;
 mod profile;
 mod route;
 mod screen;
@@ -15,6 +16,7 @@ pub use model::{
     Image, InstallFacts, InstallTarget, PictureHint, PlanStep, ProposalKind, Route, RoutePlan, RouteProposal,
     StepProposal, Verdict, VerdictKind,
 };
+pub use panel::Button;
 pub use profile::{Assigned, Config, Helper, ModelRoles, Profile, ProviderConfig, Role, TextSize};
 pub use route::{Expectation, LearnedRoute, LearnedStep, StepKind};
 pub use screen::{ControlType, Element, Filled, Point, Rect, Selector, Snapshot};

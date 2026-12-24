@@ -4,7 +4,7 @@ use dh_text::TextKey;
 use dh_types::{LearnedRoute, LogEvent, Route, RoutePlan, RouteProposal, VerdictKind};
 
 use crate::answer::{classify, Answer};
-use crate::machine::{say, Command, Guide, State, Text, Waiting};
+use crate::machine::{say, Command, Guide, State, Stopped, Text, Waiting};
 
 impl Guide {
     pub(crate) fn helper_sentence(&self) -> Command {
@@ -77,12 +77,7 @@ impl Guide {
             .find(|(_, v)| v.as_ref().is_some_and(|v| v.kind != VerdictKind::Warn))
             .or_else(|| rated.first())
             .cloned();
-        let Some((route, verdict)) = chosen else {
-            let out =
-                vec![Command::HideBox, say(TextKey::NoRouteLeft), self.log(LogEvent::SessionEnd, "no_route_left")];
-            self.end();
-            return out;
-        };
+        let Some((route, verdict)) = chosen else { return self.no_route_left() };
         let goal = s.goal_text();
         let mut out = Vec::new();
         if let Some(s) = self.session.as_mut() {
@@ -93,7 +88,7 @@ impl Guide {
             s.new_step();
         }
         self.state = State::Planning;
-        out.push(self.log(LogEvent::RouteChosen, "proposed"));
+        out.push(self.log(LogEvent::RouteChosen, format!("{}{}", crate::summary::PROPOSED, route.summary)));
         out.push(Command::Say(Text::Free(route.summary.clone())));
         if let Some(v) = verdict.filter(|v| v.kind == VerdictKind::Warn) {
             if let Some(key) = v.say {
@@ -198,6 +193,13 @@ impl Guide {
             return out;
         }
         if let Some(s) = self.session.as_mut() {
+            s.stopped = Some(Stopped {
+                route: s.route.clone(),
+                plan: s.plan.clone(),
+                learned: s.learned.clone(),
+                step: s.step,
+                confirmed_steps: s.confirmed_steps.clone(),
+            });
             if let Some(id) = route_id {
                 if s.learned.is_some() {
                     s.failed_learned.push(id)
@@ -233,7 +235,8 @@ impl Guide {
             }
         }
         out.push(self.log(LogEvent::SessionEnd, "goal_reached"));
-        self.end();
+        out.push(self.offer_thanks());
+        self.state = State::Done;
         out
     }
 

@@ -9,7 +9,7 @@ use dh_store::{RouteStore, SessionLog};
 use dh_types::{Assigned, LearnedRoute, ModelRoles, Point, Rect};
 
 use crate::screen::{Clicked, PageScreen, Pages};
-use crate::term::{parse, Line, Queue};
+use crate::term::{parse, Line};
 
 const PAGES: &str = include_str!("../../../scenarios/pay-bill.pages.json");
 const ROUTE: &str = include_str!("../../../scenarios/pay-bill.json");
@@ -29,6 +29,14 @@ fn typed_lines_become_answers_buttons_or_commands() {
     assert_eq!(parse("/page summary"), Line::Page("summary".into()));
     assert_eq!(parse("/done now"), Line::Unknown("/done now".into()));
     assert_eq!(parse("   "), Line::Empty);
+}
+
+#[test]
+fn every_button_deskhelper_can_offer_is_pressed_by_its_printed_command() {
+    use Button::*;
+    for button in [Done, Repeat, Stuck, Yes, No, Thanks, Retry, Abandon, AskHelper] {
+        assert_eq!(parse(crate::term::button_command(button)), Line::Input(Input::Button(button)));
+    }
 }
 
 #[test]
@@ -121,6 +129,22 @@ fn step(target: u32, appears: &str) -> String {
     )
 }
 
+/// Nothing typed; an hour in, the person presses the thanks button, since a reached goal waits
+/// for it (D45).
+#[derive(Default)]
+struct ThanksLater(bool);
+
+impl dh_guide::InputSource for ThanksLater {
+    fn poll(&mut self, now_ms: u64) -> Option<dh_guide::Input> {
+        if now_ms < 3_600_000 {
+            return None;
+        }
+        assert!(!self.0, "the session outlived the thanks");
+        self.0 = true;
+        Some(dh_guide::Input::Button(dh_guide::Button::Thanks))
+    }
+}
+
 struct Played {
     boxes: Vec<String>,
     captions: Vec<String>,
@@ -136,7 +160,7 @@ fn play(dir: &std::path::Path, model: ScriptedModel, answers: &[&str], route: Op
     let mut boxes = FollowsTheBox { screen: pages, clock: clock.clone(), pending, shown: Vec::new() };
     let mut captions = RecordingCaptions::default();
     let mut mic = ScriptedListener { answers: answers.iter().map(|a| a.to_string()).collect() };
-    let mut inputs = Queue::default();
+    let mut inputs = ThanksLater::default();
     let mut log = SessionLog::new(dir.join("log"));
     let store = RouteStore::new(dir);
     let roles = ModelRoles {
@@ -160,6 +184,8 @@ fn play(dir: &std::path::Path, model: ScriptedModel, answers: &[&str], route: Op
             provider_id: "test",
             installs: None,
             routes: Some(&store),
+            mail: None,
+            documents: None,
         };
         let mut runner = Runner::new(Guide::new(Default::default(), true), ports, "s".into());
         let event = match route {

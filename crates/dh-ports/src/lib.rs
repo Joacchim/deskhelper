@@ -6,6 +6,7 @@ mod clock;
 mod error;
 #[cfg(feature = "fakes")]
 pub mod fakes;
+mod mail;
 mod model;
 mod screen;
 mod system;
@@ -14,6 +15,7 @@ mod update;
 pub use captions::Captions;
 pub use clock::{Clock, SystemClock};
 pub use error::PortError;
+pub use mail::{Draft, Drafted, MailDraft};
 pub use model::{
     Audio, ChatMessage, ChatReply, ChatRequest, ChatRole, KeyStore, ModelTransport, Part, Secret, SpeechIn, SpeechOut,
 };

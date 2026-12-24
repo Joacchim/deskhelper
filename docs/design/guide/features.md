@@ -8,7 +8,7 @@ What deskhelper v1 does for a person who does not master their computer. Themes 
 |---|---|---|---|
 | F01 | The person installs deskhelper alone, from one installer. | core | Self-installation is the only operator model. |
 | F02 | First run connects the person's own AI account through a scripted flow. | core | The model cannot guide its own connection, so this flow works without it. |
-| F03 | First run builds the person's profile by conversation: devices, helpers, preferences. | important | The profile lists resources the guide may suggest, never credentials. |
+| F03 | First run builds the person's profile by conversation: devices, helpers with an optional email address, preferences. | important | The profile lists resources the guide may suggest, never credentials. |
 | F04 | Updates install automatically, with no action from the person. | important | A self-installed product has no one else to update it. |
 
 ## Starting a session
@@ -32,6 +32,7 @@ What deskhelper v1 does for a person who does not master their computer. Themes 
 |---|---|---|---|
 | F10 | The guide plans routes to the goal, preferring routes that stay on the PC. | core | A route is one way to reach the goal. Several may exist. |
 | F11 | When a route keeps failing, the guide switches to another route to the same goal. | core | A broken provider website must not leave the person stuck. |
+| F30 | When the guide cannot go on, the person chooses: retry the step where it stopped, give up, or ask a helper, with a summary ready to send them. | important | Retrying never redoes steps already confirmed. The person sends the summary; the guide prepares it. |
 | F12 | A route may leave the PC: phone, phone call, post, or asking a helper from the profile. | core | Helpers are suggested resources, never a dependency. |
 | F13 | The guide never contacts anyone; it only suggests that the person does. | core | No messages, calls or emails leave on the person's behalf. |
 | F14 | A route that failed is ranked lower, not excluded, and may be offered again later. | important | A broken site can be fixed by its owner. |
@@ -69,4 +70,4 @@ What deskhelper v1 does for a person who does not master their computer. Themes 
 |---|---|---|---|
 | F27 | A text log on the PC keeps each session's goal, routes and step outcomes. | important | No screenshots and no field contents are logged. |
 | F28 | Log entries older than 30 days are deleted automatically. | important | History stays short-lived. |
-| F29 | An interrupted task can be resumed from the log. | useful | For example, after a restart or a phone call. |
+| F29 | An interrupted task can be resumed from the log. | useful | For example, after a restart or a phone call. The latest unfinished task is offered, even after a later one that finished. |

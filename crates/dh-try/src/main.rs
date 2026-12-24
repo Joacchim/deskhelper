@@ -12,13 +12,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use dh_guide::{Event, Guide, Ports, Runner};
 use dh_model::{presets, role_tests, HttpTransport};
-use dh_ports::{ModelTransport, Secret, SpeechIn, SpeechOut, SystemClock};
+use dh_ports::{MailDraft, ModelTransport, Secret, SpeechIn, SpeechOut, SystemClock};
 use dh_speech_provider::{CpalPlayer, CpalRecorder, ProviderSpeechIn, ProviderSpeechOut};
 use dh_store::{RouteStore, SessionLog, Settings};
 use dh_types::{Assigned, LearnedRoute, ModelRoles, Role};
 
 use screen::{PageScreen, Pages};
-use term::{show_page, Control, Queue, TermBox, TermCaptions, COMMANDS};
+use term::{show_page, Control, Queue, TermBox, TermCaptions, TermMail, COMMANDS};
 
 const KEY_VAR: &str = "DH_TRY_KEY";
 
@@ -27,6 +27,7 @@ const USAGE: &str = "usage: dh-try [options]
   --base-url <url>    another OpenAI-compatible endpoint, with --model
   --model <name>      the text and vision model, replacing the preset's
   --voice             speak and listen through the provider (needs speech and transcription models)
+  --no-mail           act as a PC without a mail program: the helper summary's sending is guided
   --route <file>      play a written step list instead, with no model (M2)
   --pages <file>      the recorded pages [scenarios/pay-bill.pages.json]
   --dir <folder>      learned routes, log and profile.json [~/.local/share/dh-try]";
@@ -37,6 +38,7 @@ struct Args {
     base_url: Option<String>,
     model: Option<String>,
     voice: bool,
+    no_mail: bool,
     route: Option<PathBuf>,
     pages: Option<PathBuf>,
     dir: Option<PathBuf>,
@@ -52,6 +54,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--base-url" => args.base_url = Some(value()?),
             "--model" => args.model = Some(value()?),
             "--voice" => args.voice = true,
+            "--no-mail" => args.no_mail = true,
             "--route" => args.route = Some(value()?.into()),
             "--pages" => args.pages = Some(value()?.into()),
             "--dir" => args.dir = Some(value()?.into()),
@@ -193,6 +196,8 @@ fn run(args: &Args) -> Result<(), String> {
 
     let mut boxes = TermBox(screen.clone());
     let mut captions = TermCaptions;
+    let mut mail = TermMail;
+    let documents = dir.join("documents");
     let mut inputs = queue.clone();
     let clock = SystemClock;
     let ports = Ports {
@@ -209,6 +214,8 @@ fn run(args: &Args) -> Result<(), String> {
         provider_id: model.as_ref().map_or("none", |(id, _, _)| id.as_str()),
         installs: None,
         routes: Some(&store),
+        mail: if args.no_mail { None } else { Some(&mut mail as &mut dyn MailDraft) },
+        documents: Some(&documents),
     };
     let mut runner = Runner::new(Guide::new(profile, model.is_some()), ports, String::new());
 

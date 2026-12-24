@@ -29,6 +29,7 @@ cargo run -p dh-try -- --help
 - Learned routes, the session log and an optional `profile.json` live in `~/.local/share/dh-try`; a second session for the same goal replays the learned route.
 - `--voice` speaks and listens through the provider; it needs speech and transcription models, which only the `openai` preset assigns.
 - No screenshot is sent: the pages have no pixels, so the model gets the element list only.
+- The helper summary's PDF is written to `documents/` in that folder, and its draft is printed; `--no-mail` acts as a PC without a mail program, so the sending is guided instead.
 
 ## Crates
 

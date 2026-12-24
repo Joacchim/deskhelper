@@ -471,7 +471,9 @@ impl Guide {
             },
             Button::Stuck if !s.replaying() && !s.off_pc_waiting => self.refuse("the person is stuck on this step"),
             Button::Stuck => vec![say(TextKey::StuckNoted)],
-            Button::Yes | Button::No => Vec::new(),
+            Button::Yes | Button::No | Button::Thanks | Button::Retry | Button::Abandon | Button::AskHelper => {
+                Vec::new()
+            }
         }
     }
 
@@ -503,7 +505,9 @@ impl Guide {
                 }
             }
             Button::Repeat => self.question(),
-            Button::Done | Button::Stuck => Vec::new(),
+            Button::Done | Button::Stuck | Button::Thanks | Button::Retry | Button::Abandon | Button::AskHelper => {
+                Vec::new()
+            }
         }
     }
 }

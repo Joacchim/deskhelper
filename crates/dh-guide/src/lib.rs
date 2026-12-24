@@ -2,12 +2,14 @@
 //! executes its commands through the ports. It decides; the Step Checker judges targets.
 
 mod answer;
+mod end;
 mod goal;
 mod machine;
 mod resume;
 mod route;
 mod runner;
 mod step;
+pub mod summary;
 mod warn;
 
 pub use answer::{asker, classify, command, Answer};

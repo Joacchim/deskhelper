@@ -9,10 +9,13 @@ use std::time::SystemTime;
 
 use dh_guide::{Event, Guide, Input, InputSource, Ports, Runner};
 use dh_ports::fakes::{
-    FakeCapture, FakeScreen, Frame, ManualClock, RecordingBox, RecordingCaptions, RecordingSpeech, ScriptedModel,
+    FakeCapture, FakeScreen, Frame, ManualClock, RecordingBox, RecordingCaptions, RecordingDrafts, RecordingSpeech,
+    ScriptedModel,
 };
+use dh_ports::{Clock, Draft, Drafted};
 use dh_store::{RouteStore, SessionLog};
 use dh_text::{fr, TextKey};
+use dh_types::Button;
 use dh_types::{
     Assigned, ControlType, Element, Filled, Image, LogEntry, LogEvent, ModelRoles, Point, Profile, Rect, Snapshot,
 };
@@ -126,9 +129,18 @@ impl dh_ports::SpeechIn for BrokenMic {
 
 pub struct Outcome {
     pub log: Vec<LogEntry>,
+    /// Every session's entries, the sending session's included.
+    pub all_log: Vec<LogEntry>,
     pub captions: Vec<String>,
     pub boxes: Vec<Option<(Rect, String)>>,
     pub requests: Vec<dh_ports::ChatRequest>,
+    pub offers: Vec<Vec<(Button, String)>>,
+    pub documents: Vec<String>,
+    pub closed: usize,
+    /// Each draft opened, with its attachment's bytes.
+    pub drafts: Vec<(Draft, Vec<u8>)>,
+    /// When the run returned, on the session clock.
+    pub ended_ms: u64,
 }
 
 impl Outcome {
@@ -141,6 +153,10 @@ impl Outcome {
     pub fn box_shown(&self) -> bool {
         self.boxes.iter().any(Option::is_some)
     }
+    /// The buttons of each offer, labels dropped.
+    pub fn offered(&self) -> Vec<Vec<Button>> {
+        self.offers.iter().map(|o| o.iter().map(|(b, _)| *b).collect()).collect()
+    }
 }
 
 pub struct Setup {
@@ -151,6 +167,8 @@ pub struct Setup {
     pub vision_ok: bool,
     pub inputs: Vec<(u64, Input)>,
     pub mic: Mic,
+    /// What the mail program answers; `None` is no `MailDraft` port at all.
+    pub mail: Option<Drafted>,
 }
 
 pub fn setup(frames: Vec<(u64, Snapshot)>, answers: Vec<&'static str>) -> Setup {
@@ -162,6 +180,7 @@ pub fn setup(frames: Vec<(u64, Snapshot)>, answers: Vec<&'static str>) -> Setup 
         vision_ok: false,
         inputs: Vec::new(),
         mic: Mic::Scripted,
+        mail: Some(Drafted::Opened),
     }
 }
 
@@ -190,6 +209,8 @@ pub fn play_in(dir: &Path, session: &str, at_s: u64, s: Setup) -> Outcome {
     let mut inputs = Timed(s.inputs);
     inputs.0.push((CLOSED_AT_MS, Input::Closed));
     let mut log = SessionLog::new(dir.join("log"));
+    let documents = dir.join("documents");
+    let mut drafts = s.mail.map(RecordingDrafts::answering);
     let store = RouteStore::new(dir);
     let roles = roles(s.vision_ok);
     {
@@ -211,14 +232,29 @@ pub fn play_in(dir: &Path, session: &str, at_s: u64, s: Setup) -> Outcome {
             installs: None,
             provider_id: "test",
             routes: Some(&store),
+            mail: drafts.as_mut().map(|d| d as &mut dyn dh_ports::MailDraft),
+            documents: Some(&documents),
         };
         let mut runner = Runner::new(Guide::new(s.profile, true), ports, session.into());
         runner.run(Event::HelpPressed).unwrap();
         assert!(runner.guide.is_idle());
     }
+    let ended_ms = clock.now().duration_since(start).unwrap().as_millis() as u64;
     assert_eq!(captions.shown, speech.spoken, "every caption is spoken too");
-    let log = read_log(dir).into_iter().filter(|e| e.session == session).collect();
-    Outcome { log, captions: captions.shown, boxes: boxes.calls, requests: s.model.requests() }
+    let all_log = read_log(dir);
+    let log = all_log.iter().filter(|e| e.session == session).cloned().collect();
+    Outcome {
+        log,
+        all_log,
+        captions: captions.shown,
+        boxes: boxes.calls,
+        requests: s.model.requests(),
+        offers: captions.offers,
+        documents: captions.documents,
+        closed: captions.closed,
+        drafts: drafts.map(|d| d.drafts).unwrap_or_default(),
+        ended_ms,
+    }
 }
 
 pub fn read_log(dir: &Path) -> Vec<LogEntry> {

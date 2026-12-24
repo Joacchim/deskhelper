@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use dh_model::{Gateway, StepRequest};
 use dh_ports::{
-    BoxDrawer, Captions, Clock, InstallInspector, ModelTransport, PortError, ScreenCapture, ScreenReader, SpeechIn,
-    SpeechOut,
+    BoxDrawer, Captions, Clock, Drafted, InstallInspector, MailDraft, ModelTransport, PortError, ScreenCapture,
+    ScreenReader, SpeechIn, SpeechOut,
 };
 use dh_store::{RouteStore, SessionLog};
 use dh_types::{InstallFacts, LogEntry, LogEvent, ModelRoles, Role};
@@ -56,6 +57,9 @@ pub struct Ports<'a> {
     pub provider_id: &'a str,
     pub installs: Option<&'a dyn InstallInspector>,
     pub routes: Option<&'a RouteStore>,
+    pub mail: Option<&'a mut dyn MailDraft>,
+    /// `Documents\deskhelper\`, where the helper summary is written (D45).
+    pub documents: Option<&'a Path>,
 }
 
 /// Executes the Guide's commands through the ports and feeds results back as events. The only
@@ -80,12 +84,17 @@ fn text_of(text: &Text) -> String {
     }
 }
 
+/// A malformed reply is the model's mistake; anything else means the model cannot be reached (D45).
 fn model_event<T>(result: Result<T, dh_model::Error>, ok: impl FnOnce(T) -> Event) -> Event {
     match result {
         Ok(v) => ok(v),
-        Err(e) => {
-            tracing::warn!(error = %e, "model request failed");
+        Err(e @ dh_model::Error::Malformed { .. }) => {
+            tracing::warn!(error = %e, "model reply malformed");
             Event::ModelFailed
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "model unreachable");
+            Event::ModelUnreachable
         }
     }
 }
@@ -191,7 +200,7 @@ impl<'a> Runner<'a> {
         refused: Option<&str>,
         unmask: Option<dh_types::Rect>,
     ) -> Event {
-        let Some((transport, roles)) = self.ports.model else { return Event::ModelFailed };
+        let Some((transport, roles)) = self.ports.model else { return Event::ModelUnreachable };
         let snapshot = match self.ports.screen.snapshot() {
             Ok(s) => s,
             Err(_) => return Event::ModelFailed,
@@ -293,15 +302,16 @@ impl<'a> Runner<'a> {
             Command::Observe { probe, after_ms } => self.observe(probe, after_ms),
             Command::AskGoal(conversation) => vec![match &gateway {
                 Some(g) => model_event(g.goal_turn(&conversation), Event::GoalTurned),
-                None => Event::ModelFailed,
+                None => Event::ModelUnreachable,
             }],
             Command::AskRoutes { goal, goal_kind } => vec![match &gateway {
                 Some(g) => model_event(g.routes(&goal, &goal_kind, &self.guide.profile), Event::RoutesProposed),
-                None => Event::ModelFailed,
+                None => Event::ModelUnreachable,
             }],
             Command::AskPlan { goal, route } => vec![match (&gateway, self.ports.screen.snapshot()) {
                 (Some(g), Ok(snapshot)) => model_event(g.plan(&goal, &route, &snapshot), Event::Planned),
-                _ => Event::ModelFailed,
+                (None, _) => Event::ModelUnreachable,
+                (Some(_), Err(_)) => Event::ModelFailed,
             }],
             Command::AskStep { goal, plan, index, refused, unmask } => {
                 vec![self.ask_step(&goal, &plan, index, refused.as_deref(), unmask)]
@@ -316,6 +326,57 @@ impl<'a> Runner<'a> {
                 };
                 vec![Event::InstallInspected(facts)]
             }
+            Command::Offer(buttons) => {
+                let labelled: Vec<_> = buttons.iter().map(|(b, t)| (*b, text_of(t))).collect();
+                self.ports.captions.offer(&labelled)?;
+                Vec::new()
+            }
+            Command::ClosePanel => {
+                self.ports.captions.close()?;
+                Vec::new()
+            }
+            Command::ShowDocument(text) => {
+                self.ports.captions.document(&text)?;
+                Vec::new()
+            }
+            Command::WriteSummary { helper } => vec![self.write_summary(&helper)],
+            Command::OpenDraft(draft) => {
+                let drafted = match self.ports.mail.as_deref_mut() {
+                    Some(mail) => mail.open(&draft).unwrap_or_else(|e| {
+                        tracing::warn!(error = %e, "the draft did not open, the sending is guided");
+                        Drafted::NoMailProgram
+                    }),
+                    None => Drafted::NoMailProgram,
+                };
+                vec![Event::Drafted(drafted)]
+            }
+            Command::NewSession => {
+                self.session_id = format!("{}.send", self.session_id);
+                Vec::new()
+            }
         })
+    }
+
+    /// The summary from this session's log entries, and its PDF in the documents folder when it
+    /// can be written there; without it, the summary is only shown.
+    fn write_summary(&mut self, helper: &str) -> Event {
+        let entries = self.ports.log.entries(&self.session_id).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "cannot read the log, the summary is empty");
+            Vec::new()
+        });
+        let lines = crate::summary::lines(&entries, helper);
+        let file = self.ports.documents.and_then(|dir| {
+            let path = dir.join(format!("resume-{}.pdf", self.session_id));
+            let written =
+                std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, crate::summary::pdf(&lines)));
+            match written {
+                Ok(()) => Some(path),
+                Err(e) => {
+                    tracing::warn!(error = %e, "the summary PDF was not written, it is only shown");
+                    None
+                }
+            }
+        });
+        Event::SummaryWritten { text: lines.join("\n"), file }
     }
 }

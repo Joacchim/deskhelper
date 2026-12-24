@@ -17,6 +17,7 @@ dh-redact.workspace = true
 time.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
+pdf-writer.workspace = true
 
 [dev-dependencies]
 dh-ports = { workspace = true, features = ["fakes"] }

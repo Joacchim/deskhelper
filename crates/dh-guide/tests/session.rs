@@ -106,10 +106,12 @@ fn a_failing_microphone_is_said_once_and_answers_are_typed() {
 }
 
 #[test]
-fn an_unreachable_model_is_said_and_ends_the_session() {
+fn an_unreachable_model_is_said_and_the_session_waits_on_three_buttons() {
     let o = play(setup(vec![(0, login())], vec!["je veux payer ma facture"]));
     assert!(o.said(TextKey::ModelUnavailable));
-    assert_eq!(o.log.last().unwrap().text, "model_unavailable");
+    assert_eq!(o.offered().last().unwrap(), &[Button::Retry, Button::Abandon, Button::AskHelper]);
+    assert!(o.ended_ms >= CLOSED_AT_MS, "only closing the panel ended it");
+    assert!(!o.events().contains(&LogEvent::SessionEnd), "closed while blocked, it stays resumable");
 }
 
 #[test]
@@ -122,13 +124,13 @@ fn a_gift_card_step_is_warned_about_and_never_boxed_when_the_person_stops() {
     assert!(o.said(TextKey::AskHelperNone));
     assert!(!o.box_shown());
     assert!(o.events().contains(&LogEvent::SafetyWarning));
-    assert!(o.said(TextKey::NoRouteLeft));
+    assert!(o.said(TextKey::NoRouteFound), "no route failed, so no step is named");
 }
 
 #[test]
 fn the_warning_names_the_registered_helper() {
     let mut s = setup(vec![(0, login())], vec!["payer ma facture", "oui", "oui", "non"]);
-    s.profile.helpers.push(Helper { label: "Marie".into(), relation: Some("ma fille".into()) });
+    s.profile.helpers.push(Helper { label: "Marie".into(), relation: Some("ma fille".into()), email: None });
     happy_model(&s.model);
     s.model.reply("step", step("Achetez une carte cadeau"));
     let o = play(s);
@@ -164,7 +166,7 @@ fn a_remote_tool_asked_for_by_the_helper_gets_a_reminder_and_the_box() {
         vec![(0, login()), (30_000, summary())],
         vec!["payer ma facture", "oui", "oui", "c'est ma fille qui me l'a demandé"],
     );
-    s.profile.helpers.push(Helper { label: "Marie".into(), relation: Some("ma fille".into()) });
+    s.profile.helpers.push(Helper { label: "Marie".into(), relation: Some("ma fille".into()), email: None });
     happy_model(&s.model);
     s.model.reply("step", step("Ouvrez AnyDesk"));
     let o = play(s);

@@ -347,7 +347,7 @@ Written by the Stores from the setup conversation (F03). Holds resources the gui
 | `text_size` | `large` \| `larger`, required | Panel text size. |
 | `provider_speech` | bool, required | Speech through the provider (D9). False by default. |
 
-`Helper` holds `label` (string, required: how the person names them, e.g. "Marie") and `relation` (string: e.g. "ma fille"). No phone number or address.
+`Helper` holds `label` (string, required: how the person names them, e.g. "Marie"), `relation` (string: e.g. "ma fille") and `email` (string: where the helper summary is addressed, D45). No phone number or postal address.
 
 ### Verdict
 
@@ -549,6 +549,7 @@ Every capability outside the core. Each method returns `Result<T, PortError>`.
 | `TrustStore` | `add_root(&Cert)`, `remove_root(&Thumbprint)`, `roots() -> Vec<Thumbprint>` | `dh-win-system` | `MemoryTrust` |
 | `Clock` | `now() -> Instant`, `today() -> Date` | `dh-ports` (system clock) | `ManualClock` |
 | `UpdateFeed` | `releases() -> Vec<FeedRelease>`, `download(&Asset, &Path)` | `dh-update` (GitHub Releases API through `ureq`) | `FakeFeed`: releases and files from a folder |
+| `MailDraft` | `open(&Draft) -> Opened \| NoMailProgram`, where `Draft` holds the recipient, subject, body and one attachment | `dh-win-system` (Simple MAPI `MAPISendMailW` with `MAPI_DIALOG`, which shows the compose window and sends nothing) | `RecordingDrafts` |
 | `ProgramControl` | `running_sessions() -> Vec<SessionId>`, `run_installer(&Path) -> i32`, `open_in(SessionId)` | `dh-win-system` | `FakePrograms` |
 
 `Secret` never implements `Debug` or `Display`, so a key cannot reach a log by accident.
@@ -576,18 +577,22 @@ stateDiagram-v2
     Guiding --> Planning: replan
     Guiding --> ChoosingRoute: route failed
     Guiding --> Done: goal reached
-    Done --> Idle
-    ChoosingRoute --> Idle: no route left
+    Done --> Idle: thanks pressed
+    ChoosingRoute --> Blocked: no route left
+    Planning --> Blocked: model unreachable
+    Blocked --> Guiding: retry, back where it stopped
+    Blocked --> Idle: abandon
+    Blocked --> HelperSummary: ask a helper
 ```
 
 Caption: one session from the help button to the goal. **Every exit from Guiding passes through a state the person can see.**
 
-Closing the panel returns any state to Idle and leaves the session resumable; silence never leaves a state (D44).
+Closing the panel returns any state to Idle and leaves the session resumable, except `Done`, which it ends as finished; silence never leaves a state (D44, D45). `Blocked` is reached from every state that asks the model when the model cannot be reached (D45).
 
 `Guide::handle` takes one `Event` and returns `Command`s:
 
 - **Events:**
-  - from the person: `HelpPressed`, `Heard(String)`, `Button(Done | Repeat | Stuck)`, `PanelClosed`;
+  - from the person: `HelpPressed`, `Heard(String)`, `Button(Done | Repeat | Stuck | Thanks | Retry | Abandon | AskHelper)`, `PanelClosed`;
   - from the runner: `SnapshotTaken`, `ModelReplied`, `Checked`, `StepSeen`, `StepTimedOut`, `PortFailed`, `MicLost`.
 - **Commands:**
   - to the person: `Say(TextKey | String)`, `ShowBox(Rect, label)`, `HideBox`, `ShowPicture`;
@@ -1044,6 +1049,39 @@ Status: taken.
   - Ending a session after a run of silences: it decides for the person.
   - Closing a waiting session for an update after a period of inactivity: the update can wait.
 - **Cost accepted:** a session left open delays updates, for days if the panel stays open.
+
+#### D45 — A session that reaches its goal waits for the person's thanks; one that cannot go on offers to retry, give up or ask a helper
+
+Status: taken.
+
+1. **Goal reached:** the panel shows `goal_reached` and the button `thanks_done`.
+   - Reaching the goal logs the end of the session as finished, so a crash before the press never offers a finished task for resume.
+   - Pressing the button, or closing the panel, closes the panel and returns the Guide to `Idle`.
+   - Until then the session is open, and holds back updates (D44).
+2. **Blocked:** when no route is left or the model cannot be reached, the panel names the problem and shows three buttons. The Guide waits in `Blocked` until one is pressed or the panel closes.
+   - Problem named, for no route left: `no_route_left`, naming the step where the last route stopped.
+   - Problem named, for the model unreachable: `model_unavailable`.
+3. **« Réessayer »:**
+   - For no route left: back to the step where the last route stopped. Its confirmed steps stay done, and that step's counts of D19 start again. The model sees the live screen, so it may propose the step afresh or answer `replan` (D4).
+   - For the model unreachable: the request that failed is sent again, and the session goes on where it stopped.
+   - A retry that fails again comes back to `Blocked`.
+4. **« Abandonner »:** says `abandoned`, logs the end of the session as abandoned, and closes the panel. The next help press does not offer to resume it.
+5. **Helper button:** labelled `ask_helper_button`, with the profile's helper or `une personne de confiance`.
+   - Pressing it says `ask_helper_summary` and shows the summary on the panel: the goal, each route tried and the step where it stopped, and the steps confirmed.
+   - The summary is built from the session's log entries, so it holds no field value (F25).
+   - deskhelper writes the summary as a PDF in `Documents\deskhelper\`, then opens a draft email to the helper's `email`, with the PDF attached, through `MailDraft`. The person presses « Envoyer »; deskhelper sends nothing (F13). With no `email`, the recipient is left empty.
+   - With no desktop mail program, `MailDraft` answers `NoMailProgram`. The Guide says `ask_helper_guided` and starts a new session, whose goal is to send the PDF to the helper from the person's own mail. The stuck session stays unfinished, and resume offers the latest unfinished session, so it is offered after the sending session ends (F29).
+   - The session stays unfinished: the panel stays open on the summary, and closing it leaves the session resumable with the helper there (F29).
+
+- **Why:** a person stuck at the end of a session decides what happens next. Retrying the step keeps the progress made, since restarting a whole task discourages the people deskhelper is for.
+- **Rejected:**
+  - Ending the session on its own with a sentence: it leaves the person alone with no next move.
+  - Retrying from the goal or replanning the whole route: it makes the person redo steps already done.
+  - deskhelper sending the email itself: it contacts someone on the person's behalf (F13), and needs a mail account and its keys.
+- **Cost accepted:**
+  - The Guide keeps the last failed model request and the stopped route's position for the length of a session.
+  - A draft opens with the attachment only in a desktop mail program; webmail costs the person a guided session.
+  - The profile holds each helper's email address.
 
 ### Panel and process
 
