@@ -228,6 +228,15 @@ pub(crate) struct Shown {
     pub said_covered: bool,
 }
 
+/// How a step ended: confirmed on screen, confirmed by the person on a field that cannot be
+/// read (D46), or answered « oui » with no change seen (F23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Confirmed {
+    Screen,
+    Person,
+    No,
+}
+
 /// One session, from the help button to the goal.
 #[derive(Debug, Default)]
 pub(crate) struct Session {
@@ -249,6 +258,10 @@ pub(crate) struct Session {
     pub shown: Option<Shown>,
     pub last_hint: Option<RevealHint>,
     pub person_says_done: bool,
+    /// What a « oui » to the pending question confirms, when it is not `Confirmed::No`.
+    pub yes_confirms: Option<Confirmed>,
+    /// The field a pending « Avez-vous fini… » question names (D46).
+    pub finished_field: Option<String>,
     pub off_pc_waiting: bool,
     pub reveal_waiting: bool,
     pub admin_confirmed: bool,
@@ -296,6 +309,8 @@ impl Session {
         self.shown = None;
         self.last_hint = None;
         self.person_says_done = false;
+        self.yes_confirms = None;
+        self.finished_field = None;
         self.off_pc_waiting = false;
         self.reveal_waiting = false;
         self.remote_asker = None;
@@ -482,6 +497,11 @@ impl Guide {
     pub(crate) fn question(&self) -> Vec<Command> {
         if self.state == State::OfferingResume {
             return self.resume_question();
+        }
+        if let (State::AskingDidItWork, Some(field)) =
+            (self.state, self.session.as_ref().and_then(|s| s.finished_field.clone()))
+        {
+            return vec![Command::Say(Text::Filled(TextKey::FinishedTyping, vec![("field", field)])), Command::Listen];
         }
         let key = match (self.state, self.session.as_ref().and_then(|s| s.waiting)) {
             (State::AskingGoal, _) => TextKey::WhatToDo,

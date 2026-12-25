@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dh_ports::{Hit, PortError, PortResult, ScreenReader};
-use dh_types::{Point, Rect, Snapshot};
+use dh_types::{Filled, Point, Rect, Snapshot};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -56,6 +56,16 @@ pub enum Clicked {
     NoSuchElement,
 }
 
+/// What typing into an element did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Typed {
+    Filled,
+    /// A password field: it holds text, which Windows does not report (D29).
+    Hidden,
+    NotAField,
+    NoSuchElement,
+}
+
 #[derive(Debug)]
 struct State {
     pages: Pages,
@@ -85,9 +95,22 @@ impl PageScreen {
         })
     }
 
+    /// Gives the keyboard focus to element `id` of the current page, and runs `f` on it.
+    fn focus<T>(&self, id: u32, f: impl FnOnce(&mut dh_types::Element) -> T) -> Option<T> {
+        self.with(|s| {
+            let current = s.current.clone();
+            let page = s.pages.pages.iter_mut().find(|p| p.name == current)?;
+            page.snapshot.elements.iter().find(|e| e.id == id)?;
+            for e in &mut page.snapshot.elements {
+                e.focused = e.id == id;
+            }
+            page.snapshot.elements.iter_mut().find(|e| e.id == id).map(f)
+        })
+    }
+
     pub fn click(&self, id: u32) -> Clicked {
         let page = self.page();
-        if !page.snapshot.elements.iter().any(|e| e.id == id) {
+        if self.focus(id, |_| ()).is_none() {
             return Clicked::NoSuchElement;
         }
         match page.clicks.get(&id.to_string()) {
@@ -96,6 +119,26 @@ impl PageScreen {
                 Clicked::MovedTo(target.clone())
             }
             None => Clicked::NothingHappens,
+        }
+    }
+
+    /// Types into field `id`, which takes the focus, as the person would.
+    pub fn type_into(&self, id: u32) -> Typed {
+        let editable = self.page().snapshot.elements.iter().find(|e| e.id == id).map(|e| e.editable);
+        match editable {
+            None => Typed::NoSuchElement,
+            Some(false) => Typed::NotAField,
+            Some(true) => self
+                .focus(id, |e| {
+                    if e.is_password {
+                        e.filled = Filled::Unknown;
+                        Typed::Hidden
+                    } else {
+                        e.filled = Filled::True;
+                        Typed::Filled
+                    }
+                })
+                .unwrap_or(Typed::NoSuchElement),
         }
     }
 

@@ -15,6 +15,7 @@ fn el(id: u32, t: ControlType, rect: [i32; 4]) -> Element {
         is_password: false,
         editable: false,
         filled: Filled::Unknown,
+        focused: false,
         parent: None,
     }
 }

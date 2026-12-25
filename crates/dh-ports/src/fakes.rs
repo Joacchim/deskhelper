@@ -268,6 +268,7 @@ impl crate::ScreenReader for FakeScreen {
                     is_password: false,
                     editable: false,
                     filled: dh_types::Filled::Unknown,
+                    focused: false,
                     parent: None,
                 };
                 return Ok(Some(crate::Hit { element, window_title: title.clone() }));

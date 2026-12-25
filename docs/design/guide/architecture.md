@@ -119,7 +119,7 @@ Turns a proposed step into a checked one, and confirms its outcome.
 - **In:**
   - before-checks (F19): the target exists, has on-screen area, has the expected control type, is enabled, and wins the hit-test at its centre;
   - choosing the reveal hint when a check fails (F20): bring the window forward, scroll, open ☰, widen the window;
-  - after-checks (F22): the settle window, then the before/after difference;
+  - after-checks (F22): the settle window, then the before/after difference, or a typing step's field (D46);
   - the "did it work?" fallback after the wait limit (F23);
   - telling the Overlay to show or hide while the person works.
 - **Out:**
@@ -223,6 +223,7 @@ Published by the Observer.
 | `is_password` | bool, required | `IsPassword` property. |
 | `editable` | bool | Accepts typing: an `Edit`, or an element whose Value or Text pattern is not read-only, such as a rich-text editor (D31). |
 | `filled` | `true` \| `false` \| `unknown`, required | Whether the field holds text, for editable elements (D29). Never the text. |
+| `focused` | bool | Holds the keyboard focus: UI Automation's `HasKeyboardFocus` (D46). |
 | `parent` | u32 | `ref` of the parent element. |
 
 ### Snapshot
@@ -260,8 +261,9 @@ Returned by the model through the Model Gateway.
 | `appears` | [Selector] | Elements that must exist after and did not exist before. |
 | `disappears` | [Selector] | Elements that must have gone. |
 | `window_changes` | bool | Foreground window title or process must change. |
+| `target_filled` | bool | The step's target, an editable field, will hold text (D46). |
 
-At least one field must be non-empty.
+At least one field must be non-empty. `target_filled` is the only field when set.
 
 ### Selector
 
@@ -782,6 +784,37 @@ Status: taken.
 - **Rejected:** drawing the box regardless of visibility.
 - **Cost accepted:** the box may flicker while windows move.
 
+#### D46 — A typing step moves on by itself once its field reports filled and loses the focus; otherwise the guide asks whether the person has finished
+
+Status: taken.
+
+A step whose `Expectation` has `target_filled` waits on its target's `filled` (D29) and `focused`:
+
+| Target | Focus | The guide |
+|---|---|---|
+| filled | left the field | says « Je vois que le champ « {field} » est rempli. » and confirms the step (`step_done`) |
+| filled | still in the field 6 s after it first reported filled | asks « Avez-vous fini de remplir le champ « {field} » ? »; « oui » confirms the step (`step_done`) |
+| not filled | any | waits, and the wait limit's question applies (D15) |
+| `unknown`, as password fields always are | left the field | asks the same question; « oui » confirms the step, logged `step_done` with the text `confirmed by the person` |
+
+« C'est fait » answers the question before it is asked: on a filled field the guide says « Je vois que… » and confirms the step; on an `unknown` one, the person confirms it. On an `unknown` field, « oui » to the wait limit's question (F23) is the person's confirmation too.
+
+A step confirmed by the person never counts toward D19's unconfirmed steps. The Step Checker refuses a `target_filled` step whose target is not editable, and refuses it as not testable when the target already reports filled (D15).
+
+- **Why:**
+  - A field reports filled from its first character, so the bit alone would end the step while the person is still typing.
+  - A step the PC can confirm moves on without a question: asking at each field is tedious.
+  - Windows hides whether a password field holds text, so the person's word is the only evidence; the step after it, such as Continue, is confirmed on screen.
+- **Rejected:**
+  - Leaving typing steps unconfirmed, which fails a route on email then password (D19).
+  - A press of « C'est fait » after every field.
+  - Noticing the field's changes to detect a pause in typing, which reads more of the field than D29 allows.
+  - Confirming a password step through the next step, which keeps a step pending across steps.
+  - One step per form, which depends on the model obeying.
+- **Cost accepted:**
+  - A wrong « oui » on a password field is noticed only at the next step.
+  - A slow typist still in the field after 6 s is asked whether they have finished.
+
 ### Privacy
 
 #### D5 — Screenshots black out the inside of every text box
@@ -828,6 +861,7 @@ Status: taken.
   - Whether a field is filled is not private information.
   - It lets the guide say "the email field is still empty" and confirm a typing step.
 - **Rejected:** no filled information, which leaves typing steps unconfirmable.
+- How a typing step is confirmed: D46.
 - **Cost accepted:** the Observer must handle a field's value, if only for an instant.
 
 ### Model access
@@ -1521,7 +1555,7 @@ sequenceDiagram
 
 Caption: one step from snapshot to confirmation. **The person's click is the only action, and the Step Checker only reads.**
 
-For a learned step, the Guide skips `propose_step` and resolves the step's `Selector` through the Observer. A `replan` answer sends the Guide back to `plan_route` with the current snapshot.
+A typing step ends on its field instead of a change (D46). For a learned step, the Guide skips `propose_step` and resolves the step's `Selector` through the Observer. A `replan` answer sends the Guide back to `plan_route` with the current snapshot.
 
 ### Guide a step off the PC
 

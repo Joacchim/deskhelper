@@ -34,6 +34,8 @@ text_keys! {
     RevealOpenMenu => "reveal_open_menu",
     RevealWiden => "reveal_widen",
     DidItWork => "did_it_work",
+    FieldFilled => "field_filled",
+    FinishedTyping => "finished_typing",
     GoalReached => "goal_reached",
     RouteFailed => "route_failed",
     StuckNoted => "stuck_noted",

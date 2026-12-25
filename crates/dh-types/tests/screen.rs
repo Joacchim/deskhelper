@@ -14,6 +14,7 @@ fn el(id: u32, name: &str, t: ControlType) -> Element {
         is_password: false,
         editable: false,
         filled: Filled::Unknown,
+        focused: false,
         parent: None,
     }
 }
@@ -86,4 +87,16 @@ fn snapshot_json_uses_contract_field_names() {
     assert_eq!(json["elements"][0]["filled"], "unknown");
     let unknown: ControlType = serde_json::from_str("\"SplitButton\"").unwrap();
     assert_eq!(unknown, ControlType::Other);
+}
+
+#[test]
+fn a_typing_expectation_stands_alone_and_is_never_met_by_a_difference() {
+    let typing = Expectation { target_filled: true, ..Default::default() };
+    assert!(typing.validate().is_ok());
+    let mixed = Expectation { window_changes: true, ..typing.clone() };
+    assert!(mixed.validate().is_err(), "target_filled is the only field when set");
+    let before = snap("Pay your bill", vec![]);
+    assert!(!typing.met(&before, &snap("Paramètres", vec![])), "only the watcher, which knows the target, can tell");
+    let parsed: Expectation = serde_json::from_str(r#"{"target_filled": true}"#).unwrap();
+    assert_eq!(parsed, typing);
 }

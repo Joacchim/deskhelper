@@ -1,5 +1,5 @@
 use dh_ports::Hit;
-use dh_types::{ControlType, Element, Selector, Snapshot};
+use dh_types::{ControlType, Element, Expectation, Filled, Selector, Snapshot};
 
 /// Below this width, a missing target may sit in a collapsed layout.
 const NARROW_WINDOW_PX: i32 = 1000;
@@ -17,8 +17,15 @@ pub enum RevealHint {
 pub enum Refusal {
     NotFound,
     Ambiguous(usize),
-    WrongType { expected: ControlType, found: ControlType },
+    WrongType {
+        expected: ControlType,
+        found: ControlType,
+    },
     Disabled,
+    /// A typing step whose target accepts no typing (D46).
+    NotEditable,
+    /// A typing step whose field is already filled: the step cannot be tested (D15, D46).
+    AlreadyFilled,
 }
 
 /// A selector looked up in a snapshot.
@@ -104,6 +111,16 @@ pub fn before_check(selector: &Selector, snapshot: &Snapshot, hit: Option<&Hit>)
             Before::Valid { target: target.clone(), needs_probe: false }
         }
         Some(_) => Before::Hidden(RevealHint::BringForward),
+    }
+}
+
+/// Why a typing step cannot point at `target`, if it cannot (D46).
+pub fn typing_refusal(expect: &Expectation, target: &Element) -> Option<Refusal> {
+    match expect.target_filled {
+        false => None,
+        true if !target.editable => Some(Refusal::NotEditable),
+        true if target.filled == Filled::True => Some(Refusal::AlreadyFilled),
+        true => None,
     }
 }
 

@@ -1,18 +1,18 @@
 //! One step: where it comes from, the Step Checker, the Safety Gate, the box and the
 //! confirmation (D4, D14, D15, D19, D20).
 
-use dh_check::{before_check, box_visible, resolve, Before, Resolved, RevealHint, WatchState, Watcher};
+use dh_check::{before_check, box_visible, resolve, typing_refusal, Before, Resolved, RevealHint, WatchState, Watcher};
 use dh_ports::Hit;
 use dh_safety::StepFacts;
 use dh_text::TextKey;
 use dh_types::{
-    Element, LearnedRoute, LearnedStep, LogEvent, PictureHint, ProposalKind, Selector, Snapshot, StepKind,
+    Element, Filled, LearnedRoute, LearnedStep, LogEvent, PictureHint, ProposalKind, Selector, Snapshot, StepKind,
     StepProposal, VerdictKind,
 };
 
 use crate::machine::{
-    say, Button, Command, Guide, Pending, Session, Shown, State, Text, Waiting, HIDDEN_RETRY_MS, MAX_REFUSALS,
-    MAX_UNCONFIRMED_IN_ROW, RETRY_MS, REVEAL_WAIT_MS, TICK_MS,
+    say, Button, Command, Confirmed, Guide, Pending, Session, Shown, State, Text, Waiting, HIDDEN_RETRY_MS,
+    MAX_REFUSALS, MAX_UNCONFIRMED_IN_ROW, RETRY_MS, REVEAL_WAIT_MS, TICK_MS,
 };
 
 fn hint_text(hint: RevealHint) -> TextKey {
@@ -257,6 +257,9 @@ impl Guide {
                 vec![Command::Observe { probe: Some(target.rect.centre()), after_ms: 0 }]
             }
             Before::Valid { target, needs_probe: false } => {
+                if let Some(reason) = typing_refusal(&pending.expect, &target) {
+                    return self.refuse(&format!("{reason:?}"));
+                }
                 s.staged = Some((snapshot, target));
                 s.last_hint = None;
                 self.gate(now_ms)
@@ -355,7 +358,7 @@ impl Guide {
         s.shown = Some(Shown {
             target,
             window_title,
-            watcher: Watcher::new(snapshot, pending.expect.clone(), now_ms),
+            watcher: Watcher::new(snapshot, pending.expect.clone(), pending.selector.clone(), now_ms),
             box_on: true,
             said_covered: false,
         });
@@ -380,10 +383,22 @@ impl Guide {
         let probe = Some(shown.target.rect.centre());
         let state = shown.watcher.observe(&snapshot, now_ms);
         let person_says_done = std::mem::take(&mut s.person_says_done);
+        let typing = pending.expect.target_filled;
+        let field = shown.target.clone();
         match state {
-            WatchState::Done => return self.next_step(true),
+            WatchState::Done if typing => return self.field_filled(&field),
+            WatchState::Done => return self.next_step(Confirmed::Screen),
             WatchState::NotTestable => return self.refuse("the expected change appeared before any action"),
+            WatchState::AskFinished => return self.ask_finished(&field),
             WatchState::TimedOut => return self.ask_did_it_work(),
+            // « C'est fait » on a typing step: the field confirms it, or the person does when
+            // the field cannot be read (D46).
+            WatchState::Waiting if person_says_done && typing && field.filled == Filled::True => {
+                return self.field_filled(&field)
+            }
+            WatchState::Waiting if person_says_done && typing && field.filled == Filled::Unknown => {
+                return self.next_step(Confirmed::Person)
+            }
             WatchState::Waiting if person_says_done => return self.ask_did_it_work(),
             WatchState::Waiting => {}
         }
@@ -407,10 +422,43 @@ impl Guide {
 
     fn ask_did_it_work(&mut self) -> Vec<Command> {
         self.state = State::AskingDidItWork;
+        if let Some(s) = self.session.as_mut() {
+            // On a field that cannot be read, the person's « oui » is the only evidence (D46).
+            let unreadable_field = s.pending.as_ref().is_some_and(|p| p.expect.target_filled)
+                && s.shown.as_ref().is_some_and(|sh| sh.target.filled == Filled::Unknown);
+            s.yes_confirms = unreadable_field.then_some(Confirmed::Person);
+            s.finished_field = None;
+        }
         vec![say(TextKey::DidItWork), Command::Listen]
     }
 
-    pub(crate) fn next_step(&mut self, confirmed: bool) -> Vec<Command> {
+    /// The typing step's field reports filled and lost the focus (D46).
+    fn field_filled(&mut self, field: &Element) -> Vec<Command> {
+        let mut out = vec![Command::Say(Text::Filled(TextKey::FieldFilled, vec![("field", field.name.clone())]))];
+        out.extend(self.next_step(Confirmed::Screen));
+        out
+    }
+
+    /// The typing step's field may be finished: a « oui » confirms it, on screen when the field
+    /// reports filled, by the person when it cannot be read (D46).
+    fn ask_finished(&mut self, field: &Element) -> Vec<Command> {
+        self.state = State::AskingDidItWork;
+        if let Some(s) = self.session.as_mut() {
+            let by = if field.filled == Filled::True { Confirmed::Screen } else { Confirmed::Person };
+            s.yes_confirms = Some(by);
+            s.finished_field = Some(field.name.clone());
+        }
+        vec![Command::Say(Text::Filled(TextKey::FinishedTyping, vec![("field", field.name.clone())])), Command::Listen]
+    }
+
+    /// A « oui » to the pending question.
+    fn yes(&mut self) -> Vec<Command> {
+        let how = self.session.as_mut().and_then(|s| s.yes_confirms.take()).unwrap_or(Confirmed::No);
+        self.next_step(how)
+    }
+
+    pub(crate) fn next_step(&mut self, how: Confirmed) -> Vec<Command> {
+        let confirmed = how != Confirmed::No;
         let mut out = self.hide_box();
         let Some(s) = self.session.as_mut() else { return out };
         let off_pc = s.off_pc_waiting;
@@ -442,7 +490,8 @@ impl Guide {
         s.unconfirmed_in_row = if confirmed { 0 } else { s.unconfirmed_in_row + 1 };
         let failed = s.unconfirmed_in_row >= MAX_UNCONFIRMED_IN_ROW;
         let event = if confirmed { LogEvent::StepDone } else { LogEvent::StepUnconfirmed };
-        out.push(self.log(event, said));
+        let text = if how == Confirmed::Person { "confirmed by the person".to_string() } else { said };
+        out.push(self.log(event, text));
         if failed {
             out.extend(self.route_failed());
             return out;
@@ -459,7 +508,7 @@ impl Guide {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         let said = s.pending.as_ref().map(|p| p.say.clone());
         match button {
-            Button::Done if s.off_pc_waiting => self.next_step(true),
+            Button::Done if s.off_pc_waiting => self.next_step(Confirmed::Screen),
             Button::Done => {
                 s.person_says_done = s.shown.is_some();
                 Vec::new()
@@ -480,7 +529,7 @@ impl Guide {
     pub(crate) fn did_it_work_heard(&mut self, text: Option<String>) -> Vec<Command> {
         let Some(text) = text else { return self.silence() };
         match crate::answer::classify(&text) {
-            crate::answer::Answer::Yes => self.next_step(false),
+            crate::answer::Answer::Yes => self.yes(),
             crate::answer::Answer::No => self.answered(Button::No, 0),
             _ => vec![say(TextKey::DidItWork), Command::Listen],
         }
@@ -488,7 +537,7 @@ impl Guide {
 
     pub(crate) fn answered(&mut self, button: Button, now_ms: u64) -> Vec<Command> {
         match button {
-            Button::Yes => self.next_step(false),
+            Button::Yes => self.yes(),
             Button::No => {
                 let Some(s) = self.session.as_mut() else { return Vec::new() };
                 let said = s.pending.as_ref().map(|p| p.say.clone()).unwrap_or_default();

@@ -9,12 +9,13 @@ use dh_guide::{Button, Input, InputSource};
 use dh_ports::{BoxDrawer, Captions, PortResult};
 use dh_types::{PictureHint, Rect};
 
-use crate::screen::{Clicked, PageScreen};
+use crate::screen::{Clicked, PageScreen, Typed};
 
 pub const COMMANDS: &str = "\
   <text>        answer deskhelper, as if typed in the panel
   /help         press the help button (starts a session)
-  /click <ref>  click an element of the current page
+  /click <ref>  click an element of the current page; a field takes the focus
+  /type <ref>   type into a field, which takes the focus
   /page <name>  jump to a page
   /screen       show the current page
   /done /repeat /stuck /yes /no   press a panel button
@@ -28,6 +29,7 @@ pub enum Line {
     Input(Input),
     Help,
     Click(u32),
+    Type(u32),
     Page(String),
     Screen,
     Quit,
@@ -58,6 +60,7 @@ pub fn parse(line: &str) -> Line {
         ("/helper", None) => Line::Input(Input::Button(Button::AskHelper)),
         ("/close", None) => Line::Input(Input::Closed),
         ("/click", Some(r)) => r.parse().map_or_else(|_| Line::Unknown(line.to_string()), Line::Click),
+        ("/type", Some(r)) => r.parse().map_or_else(|_| Line::Unknown(line.to_string()), Line::Type),
         ("/page", Some(name)) => Line::Page(name.to_string()),
         _ => Line::Unknown(line.to_string()),
     }
@@ -94,7 +97,11 @@ pub fn show_page(screen: &PageScreen) {
     println!("  ┌ screen: {} — page «{}»", page.snapshot.window_title, page.name);
     for e in page.snapshot.elements.iter().skip(1) {
         let leads = page.clicks.get(&e.id.to_string()).map(|p| format!("  → {p}")).unwrap_or_default();
-        let field = if e.editable { "  (field)" } else { "" };
+        let field = match (e.editable, e.filled) {
+            (false, _) => String::new(),
+            (true, filled) => format!("  (field, filled: {filled:?})"),
+        };
+        let field = if e.focused { format!("{field}  ← focus") } else { field };
         println!("  │ [{}] {:?} «{}»{field}{leads}", e.id, e.control_type, e.name);
     }
     println!("  └");
@@ -111,8 +118,14 @@ pub fn keyboard(screen: PageScreen, queue: Queue, control: Sender<Control>) {
             }
             Line::Click(id) => match screen.click(id) {
                 Clicked::MovedTo(_) => show_page(&screen),
-                Clicked::NothingHappens => println!("  (clicking [{id}] changes nothing on this page)"),
+                Clicked::NothingHappens => println!("  ([{id}] has the focus; the page stays)"),
                 Clicked::NoSuchElement => println!("  (no element [{id}] on this page)"),
+            },
+            Line::Type(id) => match screen.type_into(id) {
+                Typed::Filled => println!("  ([{id}] is filled and has the focus)"),
+                Typed::Hidden => println!("  ([{id}] holds text Windows does not report, and has the focus)"),
+                Typed::NotAField => println!("  ([{id}] is not a field)"),
+                Typed::NoSuchElement => println!("  (no element [{id}] on this page)"),
             },
             Line::Page(name) => {
                 if screen.go(&name) {

@@ -27,6 +27,7 @@ fn typed_lines_become_answers_buttons_or_commands() {
     assert_eq!(parse("/click 4"), Line::Click(4));
     assert_eq!(parse("/click four"), Line::Unknown("/click four".into()));
     assert_eq!(parse("/page summary"), Line::Page("summary".into()));
+    assert_eq!(parse("/type 2"), Line::Type(2));
     assert_eq!(parse("/done now"), Line::Unknown("/done now".into()));
     assert_eq!(parse("   "), Line::Empty);
 }
@@ -57,6 +58,23 @@ fn clicking_moves_only_where_the_page_says() {
     assert_eq!(s.click(4), Clicked::MovedTo("summary".into()));
     assert_eq!(s.page().name, "summary");
     assert_eq!(s.click(4), Clicked::NoSuchElement, "Continue is gone from the summary");
+}
+
+#[test]
+fn typing_fills_a_field_and_gives_it_the_focus_and_a_password_stays_unreported() {
+    use crate::screen::Typed;
+    use dh_types::Filled;
+    let s = screen();
+    let field = |id: u32| s.page().snapshot.elements.into_iter().find(|e| e.id == id).unwrap();
+    assert_eq!(field(3).filled, Filled::Unknown, "Windows never reports a password field (D29)");
+    assert_eq!(s.type_into(2), Typed::Filled);
+    assert_eq!((field(2).filled, field(2).focused), (Filled::True, true));
+    assert_eq!(s.type_into(3), Typed::Hidden);
+    assert_eq!((field(3).filled, field(3).focused, field(2).focused), (Filled::Unknown, true, false));
+    assert_eq!(s.click(2), Clicked::NothingHappens);
+    assert!(field(2).focused && !field(3).focused, "a click moves the focus");
+    assert_eq!(s.type_into(4), Typed::NotAField);
+    assert_eq!(s.type_into(99), Typed::NoSuchElement);
 }
 
 #[test]

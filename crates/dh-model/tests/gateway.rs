@@ -33,6 +33,7 @@ fn snapshot() -> Snapshot {
         is_password: false,
         editable: false,
         filled: Filled::Unknown,
+        focused: false,
         parent: None,
     };
     Snapshot {
@@ -259,4 +260,32 @@ fn http_transport_sends_the_key_and_reads_the_message() {
     let request = server.join().unwrap();
     assert!(request.starts_with("POST /v1/chat/completions"));
     assert!(request.contains("Authorization: Bearer sk-test") || request.contains("authorization: Bearer sk-test"));
+}
+
+#[test]
+fn the_screen_says_which_elements_take_typing_and_which_has_the_focus() {
+    let m = ScriptedModel::default();
+    m.reply("step", STEP);
+    let r = roles(false);
+    let mut s = snapshot();
+    let field = Element {
+        id: 4,
+        name: "Email address".into(),
+        control_type: ControlType::Edit,
+        editable: true,
+        filled: Filled::False,
+        focused: true,
+        ..s.elements[0].clone()
+    };
+    s.elements.push(field);
+    let p = plan();
+    Gateway::new(&m, &r)
+        .step(&StepRequest { goal: "g", plan: &p, index: 0, snapshot: &s, image: None, refused: None })
+        .unwrap();
+    let user = &m.requests()[0].messages[1];
+    let text: String =
+        user.parts.iter().filter_map(|p| if let Part::Text(t) = p { Some(t.as_str()) } else { None }).collect();
+    let line = |id: &str| text.lines().find(|l| l.starts_with(&format!("ref={id} "))).unwrap().to_string();
+    assert!(line("4").ends_with(" editable focused"), "{}", line("4"));
+    assert!(!line("3").contains("editable") && !line("3").contains("focused"), "{}", line("3"));
 }

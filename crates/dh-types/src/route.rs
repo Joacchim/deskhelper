@@ -12,18 +12,29 @@ pub struct Expectation {
     pub disappears: Vec<Selector>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub window_changes: bool,
+    /// The step's target, an editable field, will hold text (D46). The Step Checker watches it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub target_filled: bool,
 }
 
 impl Expectation {
     pub fn validate(&self) -> Result<(), Error> {
-        if self.appears.is_empty() && self.disappears.is_empty() && !self.window_changes {
+        let others = !self.appears.is_empty() || !self.disappears.is_empty() || self.window_changes;
+        if !others && !self.target_filled {
             return Err(Error::Invalid { field: "expect", reason: "at least one field must be set".into() });
+        }
+        if others && self.target_filled {
+            return Err(Error::Invalid { field: "expect", reason: "target_filled is the only field when set".into() });
         }
         self.appears.iter().chain(&self.disappears).try_for_each(Selector::validate)
     }
 
-    /// Whether `after` differs from `before` the expected way.
+    /// Whether `after` differs from `before` the expected way. A `target_filled` expectation
+    /// depends on the target, so only the Step Checker's watcher can tell.
     pub fn met(&self, before: &Snapshot, after: &Snapshot) -> bool {
+        if self.target_filled {
+            return false;
+        }
         let present = |s: &Selector, snap: &Snapshot| !s.find(snap).is_empty();
         self.appears.iter().all(|s| present(s, after) && !present(s, before))
             && self.disappears.iter().all(|s| present(s, before) && !present(s, after))

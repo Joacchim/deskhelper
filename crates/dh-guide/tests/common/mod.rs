@@ -36,6 +36,7 @@ pub fn el(id: u32, name: &str, t: ControlType, rect: [i32; 4]) -> Element {
         is_password: false,
         editable: t == ControlType::Edit,
         filled: if t == ControlType::Edit { Filled::True } else { Filled::Unknown },
+        focused: false,
         parent: None,
     }
 }

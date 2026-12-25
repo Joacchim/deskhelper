@@ -24,7 +24,7 @@ pub fn snapshot_block(snapshot: &Snapshot) -> String {
     for e in &snapshot.elements {
         let r = e.rect;
         lines.push(format!(
-            "ref={} type={:?} name=\"{}\" enabled={} filled={:?} rect=[{},{},{},{}]{}",
+            "ref={} type={:?} name=\"{}\" enabled={} filled={:?} rect=[{},{},{},{}]{}{}{}",
             e.id,
             e.control_type,
             e.name,
@@ -34,7 +34,9 @@ pub fn snapshot_block(snapshot: &Snapshot) -> String {
             r.top,
             r.right,
             r.bottom,
-            if e.on_screen() { "" } else { " offscreen" }
+            if e.on_screen() { "" } else { " offscreen" },
+            if e.editable { " editable" } else { "" },
+            if e.focused { " focused" } else { "" }
         ));
     }
     data_block("Screen elements:", &lines)

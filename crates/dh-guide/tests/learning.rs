@@ -48,6 +48,7 @@ fn learned(steps: Vec<(&str, &str, &str)>, with_plan: bool) -> LearnedRoute {
                     appears: vec![selector(ControlType::Text, appears)],
                     disappears: vec![],
                     window_changes: false,
+                    target_filled: false,
                 }),
                 plan_step: with_plan.then(|| plan_step("continuer vers le paiement")),
             })

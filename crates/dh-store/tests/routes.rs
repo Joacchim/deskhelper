@@ -23,6 +23,7 @@ fn route(id: &str, goal_kind: &str) -> LearnedRoute {
                 appears: vec![sel(ControlType::Text, "Done")],
                 disappears: vec![],
                 window_changes: false,
+                target_filled: false,
             }),
             plan_step: None,
         }],

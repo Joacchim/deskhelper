@@ -4,5 +4,5 @@
 mod before;
 mod watch;
 
-pub use before::{before_check, box_visible, resolve, Before, Refusal, Resolved, RevealHint};
-pub use watch::{WatchState, Watcher, CONFIRM_GAP_MS, SETTLE_MS, WAIT_LIMIT_MS};
+pub use before::{before_check, box_visible, resolve, typing_refusal, Before, Refusal, Resolved, RevealHint};
+pub use watch::{WatchState, Watcher, ASK_FINISHED_MS, CONFIRM_GAP_MS, SETTLE_MS, WAIT_LIMIT_MS};

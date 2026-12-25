@@ -1,5 +1,6 @@
 Propose the next step for the current plan step, against the current screen. The screen's elements are listed below with their ref.
 - on_pc: the person acts on one element. Give its target_ref and its target_type exactly as listed, and what will differ after the action (expect: elements that will appear or disappear, or the window that will change). Never an element already present for "appears".
+- on_pc, typing: the person types into one editable field that is not filled yet. Target that field and set expect to {"target_filled": true} alone. One field per step.
 - reveal: the target is hidden; say how to bring it into view.
 - off_pc: the step happens away from the PC; describe it and the picture to show.
 - replan: the screen no longer fits the plan.

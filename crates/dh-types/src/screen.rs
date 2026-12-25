@@ -106,6 +106,9 @@ pub struct Element {
     #[serde(default)]
     pub editable: bool,
     pub filled: Filled,
+    /// Holds the keyboard focus (D46).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub focused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<u32>,
 }
