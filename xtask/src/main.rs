@@ -1,9 +1,11 @@
-//! Developer commands: `gate`, `cert new`, `trust add`, `manifest`. Run as `cargo xtask <command>`.
+//! Developer commands: `gate`, `cert new`, `trust add`, `release`, `manifest`. Run as `cargo xtask <command>`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use sha2::{Digest, Sha256};
+
+mod release;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -12,6 +14,8 @@ fn main() -> ExitCode {
         ["gate"] => gate(),
         ["cert", "new", "--out", dir] => cert_new(Path::new(dir)),
         ["trust", "add", pem] => trust_add(Path::new(pem)),
+        ["release", version, rest @ ..] => release::release(version, rest),
+        ["sign-file", path] => release::sign_file(Path::new(path)),
         ["manifest", installer, version, rest @ ..] => manifest(Path::new(installer), version, rest),
         _ => Err(USAGE.to_string()),
     };
@@ -24,21 +28,22 @@ fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str = "usage:
+pub(crate) const USAGE: &str = "usage:
   cargo xtask gate
   cargo xtask cert new --out <folder outside the repository>
   cargo xtask trust add <certificate.pem>
+  cargo xtask release <version> --key <key.pfx> [--from <commit>] [--pass-file <file>] [--bridge] [--local]
   cargo xtask manifest <installer.exe> <version> [--bridge]";
 
 /// Crates that build only for Windows; the gate lints them for the Windows target.
 const WINDOWS_CRATES: &[&str] =
     &["dh-win-system", "dh-win-uia", "dh-win-overlay", "dh-win-speech", "dh-app", "dh-update-task", "dh-testapp"];
 
-fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-fn run(program: &str, args: &[&str]) -> Result<(), String> {
+pub(crate) fn run(program: &str, args: &[&str]) -> Result<(), String> {
     run_with(program, args, &[])
 }
 
@@ -46,7 +51,7 @@ fn run_with(program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), St
     run_in(&root(), program, args, env)
 }
 
-fn run_in(dir: &Path, program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
+pub(crate) fn run_in(dir: &Path, program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
     println!("xtask: {program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
@@ -61,7 +66,7 @@ fn run_in(dir: &Path, program: &str, args: &[&str], env: &[(&str, &str)]) -> Res
     }
 }
 
-fn has_tool(program: &str, probe: &[&str]) -> bool {
+pub(crate) fn has_tool(program: &str, probe: &[&str]) -> bool {
     Command::new(program).args(probe).output().is_ok_and(|o| o.status.success())
 }
 
@@ -98,7 +103,7 @@ fn gate() -> Result<(), String> {
     Ok(())
 }
 
-fn build_panel() -> Result<(), String> {
+pub(crate) fn build_panel() -> Result<(), String> {
     if !has_tool("trunk", &["--version"]) {
         return Err("trunk is missing: cargo install trunk".into());
     }
@@ -165,7 +170,7 @@ fn cert_new(out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn openssl_x509(pem: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn openssl_x509(pem: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = Command::new("openssl")
         .arg("x509")
         .arg("-in")
@@ -233,7 +238,7 @@ impl Drop for RemoveOnDrop<'_> {
     }
 }
 
-fn manifest(installer: &Path, version: &str, rest: &[&str]) -> Result<(), String> {
+pub(crate) fn manifest(installer: &Path, version: &str, rest: &[&str]) -> Result<(), String> {
     let bridge = match rest {
         [] => false,
         ["--bridge"] => true,

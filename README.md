@@ -6,7 +6,8 @@ A Windows 11 guide for people who don't master their computer: it shows each ste
 
 - Rust through `rustup`; `rust-toolchain.toml` pins the version and the Windows and wasm targets.
 - On Linux, the ALSA headers for the audio crate: `libasound2-dev` on Debian and Ubuntu.
-- For the Windows crates on Linux: `cargo install cargo-xwin`; for a release, also `nsis` and `osslsigncode` from the system's packages.
+- For the Windows crates on Linux: `cargo install cargo-xwin`.
+- For a release: `cargo install tauri-cli`, and `nsis`, `osslsigncode` and `gh` from the system's packages; the steps are in `docs/release.md`.
 - For the panel: `cargo install trunk`.
 
 ## Usage
@@ -53,7 +54,7 @@ cargo run -p dh-try -- --help
 | `dh-panel` | The panel and help button screens, built to wasm by Trunk. |
 | `dh-app` | The Tauri shell: windows, tray, shortcut, about screen, closing for an update. |
 | `dh-try` | A terminal session on recorded pages with a real provider, for trying the Guide without Windows. |
-| `xtask` | `gate`, `cert new`, `manifest`. |
+| `xtask` | `gate`, `cert new`, `trust add`, `release`, `manifest`. |
 
 The full crate map, Windows adapters included, is in the architecture's Software design section.
 
