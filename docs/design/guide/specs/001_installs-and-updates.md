@@ -31,7 +31,7 @@ Delivers F01, F04, F05.
 
 - **`dh-win-system`:** `FileTrust` on WinVerifyTrust, `TrustStore` on the machine Root store, `ProgramControl` on WTS sessions and `CreateProcessAsUser`, scheduled-task registration with the security descriptor of D41, folder permissions on `%ProgramData%\deskhelper\updates\`, and the HKLM Run entry.
 - **`dh-update-task`:** subcommands `check`, `apply`, `register` and `unregister`. The installer runs `register` after installing and `unregister` before uninstalling.
-  - `apply` first copies itself into `updates\` and runs from the copy, so the installer can replace `dh-update-task.exe`.
+  - `apply` first copies itself to `%ProgramData%\deskhelper\dh-update-task-apply.exe` and runs from the copy, so the installer can replace `dh-update-task.exe`. The copy lives outside `updates\`, which `apply` empties while the copy runs.
 - **`dh-app`:** Tauri shell with single instance (D16), the help button window always on top, the app icon, the global shortcut, the about screen with the hidden channel switch (D43), and the `update-ready.json` watch (D42). Its manifest sets `uiAccess="true"`.
 - **`dh-panel`:** the help button and the about screen in look B, from the panel looks canvas.
 - **`dh-testapp`:** a Win32 window with known controls, and a probe telling whether the desktop is interactive (D36).

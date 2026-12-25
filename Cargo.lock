@@ -396,6 +396,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dh-update-task"
+version = "0.1.0"
+dependencies = [
+ "dh-ports",
+ "dh-store",
+ "dh-types",
+ "dh-update",
+ "dh-win-system",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "dh-win-system"
 version = "0.1.0"
 dependencies = [
@@ -2094,6 +2108,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "dh-types",
  "hex",
  "serde_json",

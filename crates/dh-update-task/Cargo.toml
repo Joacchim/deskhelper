@@ -1,0 +1,23 @@
+[package]
+name = "dh-update-task"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Reads the feed address from DH_TEST_FEED, for the Windows tests' local feed. Never in a release.
+test-feed = []
+
+[target.'cfg(windows)'.dependencies]
+dh-ports.workspace = true
+dh-store.workspace = true
+dh-types.workspace = true
+dh-update.workspace = true
+dh-win-system.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

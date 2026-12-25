@@ -14,6 +14,7 @@ members = [
     "crates/dh-speech-provider",
     "crates/dh-try",
     "crates/dh-win-system",
+    "crates/dh-update-task",
     "xtask",
 ]
 
@@ -42,6 +43,7 @@ semver = { version = "1", features = ["serde"] }
 time = { version = "0.3", features = ["macros", "parsing", "formatting"] }
 toml = "0.8"
 tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 sha2 = "0.10"
 hex = "0.4"

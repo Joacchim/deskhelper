@@ -649,6 +649,7 @@ Machine-wide files live under `%ProgramData%\deskhelper\`, written by the Update
 - `shared\channel.json`: `pilot` or `group`, written by the panel's hidden setting (D43); `shared\` is the one folder every account may change, and the Updater only reads from it;
 - `updates\`: the downloaded installer, readable and writable by SYSTEM only;
 - `update-ready.json`: the version waiting to be installed, readable by every account;
+- `dh-update-task-apply.exe`: the copy of the Updater that `apply` runs from, so the installer can replace the original;
 - `diag\YYYY-MM-DD.log`: the Updater's diagnostics.
 
 The trusted certificate list, `trust.json`, is compiled into `dh-update-task`.
