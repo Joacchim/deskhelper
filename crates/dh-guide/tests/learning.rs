@@ -227,3 +227,23 @@ fn closing_the_panel_while_guiding_hides_the_box_and_the_task_is_offered_next_ti
     let o2 = play_in(dir.path(), "s2", 3_600, setup(vec![(0, login())], vec![]));
     assert!(o2.captions[0].starts_with("La dernière fois"), "{:?}", o2.captions);
 }
+
+#[test]
+fn the_next_learned_route_starts_its_unconfirmed_count_from_zero() {
+    // "Payment summary" never shows, so every step times out and the person says it worked.
+    // The first learned route fails on its two unconfirmed steps (D19); the second still gets
+    // its two steps.
+    let dir = tempfile::tempdir().unwrap();
+    let store = RouteStore::new(dir.path());
+    let two_steps = vec![("Cliquez sur Continuer", "Continue", "Payment summary"); 2];
+    for id in ["a", "b"] {
+        store.record_success(&LearnedRoute { route_id: id.into(), ..learned(two_steps.clone(), false) }).unwrap();
+    }
+    let answers = vec!["payer ma facture", "oui", "oui", "oui", "oui", "oui"];
+    let s = setup(vec![(0, login())], answers);
+    s.model.reply("goal_question", GOAL);
+    let o = play_in(dir.path(), "s1", 0, s);
+    let chosen = o.log.iter().filter(|e| e.event == LogEvent::RouteChosen).count();
+    assert_eq!(chosen, 2, "both learned routes were tried");
+    assert_eq!(o.events().iter().filter(|e| **e == LogEvent::StepUnconfirmed).count(), 4, "two on each");
+}

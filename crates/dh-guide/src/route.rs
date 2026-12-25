@@ -30,6 +30,7 @@ impl Guide {
         s.step = at.min(route.steps.len().saturating_sub(1));
         s.learned = Some(route);
         s.confirmed_steps.clear();
+        s.unconfirmed_in_row = 0;
         s.new_step();
         self.state = State::Guiding;
         let mut out = vec![self.log(LogEvent::RouteChosen, "learned"), say(TextKey::KnownRoute)];
@@ -85,6 +86,7 @@ impl Guide {
             s.plan = None;
             s.step = 0;
             s.confirmed_steps.clear();
+            s.unconfirmed_in_row = 0;
             s.new_step();
         }
         self.state = State::Planning;

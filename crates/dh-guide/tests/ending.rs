@@ -310,3 +310,22 @@ fn a_route_failed_on_unconfirmed_steps_gets_its_count_back_on_retry() {
     assert_eq!(blocked, 2, "{:#?}", o.captions);
     assert_eq!(o.requests.iter().filter(|r| r.kind == "step").count(), 4, "steps 1, 2, then 2 and 3 again");
 }
+
+#[test]
+fn the_next_route_starts_its_unconfirmed_count_from_zero() {
+    // Every step times out and the person says it worked. The first route fails on its two
+    // unconfirmed steps (D19); the second route still gets two steps before it fails too.
+    let answers = vec!["payer ma facture", "oui", "oui", "oui", "oui", "oui", "oui", "oui"];
+    let s = setup(vec![(0, login())], answers);
+    s.model.reply("goal_question", GOAL);
+    s.model.reply("routes", TWO_ROUTES);
+    s.model.reply("plan", THREE_STEP_PLAN);
+    s.model.reply("plan", THREE_STEP_PLAN.replace(r#""route_id":"web""#, r#""route_id":"phone""#));
+    for _ in 0..4 {
+        s.model.reply("step", step("Cliquez sur Continuer"));
+    }
+    let o = play(s);
+    assert_eq!(o.requests.iter().filter(|r| r.kind == "plan").count(), 2, "both routes were tried");
+    assert_eq!(o.requests.iter().filter(|r| r.kind == "step").count(), 4, "two steps on each route");
+    assert_eq!(o.events().iter().filter(|e| **e == LogEvent::StepUnconfirmed).count(), 4);
+}
