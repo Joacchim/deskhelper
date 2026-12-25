@@ -28,7 +28,7 @@ const USAGE: &str = "usage:
   cargo xtask cert new --out <folder outside the repository>
   cargo xtask manifest <installer.exe> <version> [--bridge]";
 
-/// Crates that build only for Windows; checked with cargo-xwin.
+/// Crates that build only for Windows; the gate lints them for the Windows target.
 const WINDOWS_CRATES: &[&str] =
     &["dh-win-system", "dh-win-uia", "dh-win-overlay", "dh-win-speech", "dh-app", "dh-update-task", "dh-testapp"];
 
@@ -71,13 +71,15 @@ fn gate() -> Result<(), String> {
     if windows.is_empty() {
         println!("gate: no Windows crate in the workspace, Windows check not needed");
     } else {
+        // cargo-xwin provides the MSVC headers and the C compiler that `ring` needs, even to check.
         if !has_tool("cargo", &["xwin", "--version"]) {
             return Err("cargo-xwin is missing: cargo install cargo-xwin".into());
         }
-        let mut args = vec!["xwin", "check", "--target", "x86_64-pc-windows-msvc"];
+        let mut args = vec!["xwin", "clippy", "--target", "x86_64-pc-windows-msvc", "--all-targets"];
         for c in &windows {
             args.extend(["-p", c]);
         }
+        args.extend(["--", "-D", "warnings"]);
         run("cargo", &args)?;
     }
     if present("dh-panel") {

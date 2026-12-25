@@ -685,7 +685,7 @@ Four tiers, each run where it can run:
 ### Build and gate
 
 - The toolchain is pinned in `rust-toolchain.toml`, with the `x86_64-pc-windows-msvc` and `wasm32-unknown-unknown` targets.
-- On Linux, Windows crates are checked with `cargo xwin check --target x86_64-pc-windows-msvc`.
+- On Linux, Windows crates are linted with `cargo xwin clippy --target x86_64-pc-windows-msvc`.
 - The gate, run before every commit, is `cargo xtask gate`. It runs:
   - `cargo fmt --check`;
   - `cargo clippy --workspace --all-targets -- -D warnings`;
