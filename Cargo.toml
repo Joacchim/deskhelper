@@ -13,6 +13,7 @@ members = [
     "crates/dh-model",
     "crates/dh-speech-provider",
     "crates/dh-try",
+    "crates/dh-win-system",
     "xtask",
 ]
 
@@ -34,6 +35,7 @@ dh-check = { path = "crates/dh-check" }
 dh-redact = { path = "crates/dh-redact" }
 dh-safety = { path = "crates/dh-safety" }
 dh-model = { path = "crates/dh-model" }
+dh-win-system = { path = "crates/dh-win-system" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

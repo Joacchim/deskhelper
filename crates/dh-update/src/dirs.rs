@@ -13,8 +13,14 @@ impl UpdateDirs {
     pub fn root(&self) -> &Path {
         &self.root
     }
+    /// The one folder every account may change, so the panel can switch the channel (D43).
+    /// SYSTEM only reads from it.
+    pub fn shared(&self) -> PathBuf {
+        self.root.join("shared")
+    }
+    /// Absent means `group`.
     pub fn channel(&self) -> PathBuf {
-        self.root.join("channel.json")
+        self.shared().join("channel.json")
     }
     /// Writable by SYSTEM only (D41).
     pub fn updates(&self) -> PathBuf {

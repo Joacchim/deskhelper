@@ -646,8 +646,8 @@ The program lives in Program Files (D22). Per-user data lives under `%LOCALAPPDA
 
 Machine-wide files live under `%ProgramData%\deskhelper\`, written by the Updater unless noted:
 
-- `channel.json`: `pilot` or `group`, written by the panel's hidden setting, which every account may change (D43);
-- `updates\`: the downloaded installer, writable by SYSTEM only;
+- `shared\channel.json`: `pilot` or `group`, written by the panel's hidden setting (D43); `shared\` is the one folder every account may change, and the Updater only reads from it;
+- `updates\`: the downloaded installer, readable and writable by SYSTEM only;
 - `update-ready.json`: the version waiting to be installed, readable by every account;
 - `diag\YYYY-MM-DD.log`: the Updater's diagnostics.
 
@@ -1285,7 +1285,7 @@ Status: taken.
 
 Status: taken.
 
-The installer writes `group` when no channel exists. Tapping the version number 5 times on the panel's about screen shows the channel switch.
+A PC with no channel file is on `group`. Tapping the version number 5 times on the panel's about screen shows the channel switch.
 
 - **Why:**
   - Only the pilot PC ever changes it, so it stays out of the person's way.
@@ -1404,6 +1404,19 @@ Status: taken.
   - Diagnostics help a developer without becoming a second copy of the person's data.
 - **Rejected:** `anyhow` throughout, which loses which failures the Guide can handle.
 - **Cost accepted:** an error enum per crate to maintain.
+
+#### D47 — Unsafe code lives only in the `dh-win-*` adapters, allowed one function at a time
+
+Status: taken.
+
+Every other crate keeps `unsafe_code = "forbid"`. Each `dh-win-*` crate denies unsafe code at crate level and allows it on the functions that call Windows. Each unsafe block carries a one-line `SAFETY` note naming the invariant it relies on. No port method takes or returns a raw pointer or handle.
+
+- **Why:** Win32 calls are unsafe in Rust; confining them to the adapters keeps the platform-free core free of unsafe code (D33).
+- **Rejected:**
+  - Calling `schtasks.exe`, `certutil.exe` and PowerShell: their output is localised, so parsing it breaks on a French Windows.
+  - Allowing unsafe code in every crate, which loses the core's guarantee.
+  - Third-party wrapper crates, each one more dependency running as SYSTEM in the Updater.
+- **Cost accepted:** our own FFI code to review, in crates the Updater runs as SYSTEM.
 
 ## Interactions
 

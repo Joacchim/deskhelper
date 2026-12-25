@@ -48,6 +48,7 @@ cargo run -p dh-try -- --help
 | `dh-speech-provider` | Speaking and listening through the provider's speech and transcription models; microphone and speakers through `cpal`. |
 | `dh-store` | Versioned JSON files written whole, the session log, and dated-log pruning. |
 | `dh-update` | The Updater's decisions: release choice, package verdict, trust-root sync, `check` and `apply`. |
+| `dh-win-system` | Windows adapters for the Updater: signatures, the machine Root store, sign-in sessions, and the installer's setup. |
 | `dh-try` | A terminal session on recorded pages with a real provider, for trying the Guide without Windows. |
 | `xtask` | `gate`, `cert new`, `manifest`. |
 
