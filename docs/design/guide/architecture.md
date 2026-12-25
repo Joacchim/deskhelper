@@ -799,7 +799,7 @@ A step whose `Expectation` has `target_filled` waits on its target's `filled` (D
 
 « C'est fait » answers the question before it is asked: on a filled field the guide says « Je vois que… » and confirms the step; on an `unknown` one, the person confirms it. On an `unknown` field, « oui » to the wait limit's question (F23) is the person's confirmation too.
 
-A step confirmed by the person never counts toward D19's unconfirmed steps. The Step Checker refuses a `target_filled` step whose target is not editable, and refuses it as not testable when the target already reports filled (D15).
+A step confirmed by the person never counts toward D19's unconfirmed steps. A typing step never needs to read its field (D31): clicking into the field and typing are one step. The Step Checker refuses a `target_filled` step whose target is not editable, and refuses it as not testable when the target already reports filled (D15).
 
 - **Why:**
   - A field reports filled from its first character, so the bit alone would end the step while the person is still typing.

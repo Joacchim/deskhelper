@@ -28,6 +28,7 @@ const USAGE: &str = "usage: dh-try [options]
   --model <name>      the text and vision model, replacing the preset's
   --voice             speak and listen through the provider (needs speech and transcription models)
   --no-mail           act as a PC without a mail program: the helper summary's sending is guided
+  --show-replies      print every reply of the model, as it came
   --route <file>      play a written step list instead, with no model (M2)
   --pages <file>      the recorded pages [scenarios/pay-bill.pages.json]
   --dir <folder>      learned routes, log and profile.json [~/.local/share/dh-try]";
@@ -39,6 +40,7 @@ struct Args {
     model: Option<String>,
     voice: bool,
     no_mail: bool,
+    show_replies: bool,
     route: Option<PathBuf>,
     pages: Option<PathBuf>,
     dir: Option<PathBuf>,
@@ -55,6 +57,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--model" => args.model = Some(value()?),
             "--voice" => args.voice = true,
             "--no-mail" => args.no_mail = true,
+            "--show-replies" => args.show_replies = true,
             "--route" => args.route = Some(value()?.into()),
             "--pages" => args.pages = Some(value()?.into()),
             "--dir" => args.dir = Some(value()?.into()),
@@ -93,6 +96,29 @@ fn provider(args: &Args) -> Result<(String, String, ModelRoles), String> {
         roles.speak = None;
     }
     Ok((id, base_url, roles))
+}
+
+/// The provider's transport, printing each chat reply when asked: what the model sent when
+/// a reply is rejected as malformed.
+struct ShowReplies<T> {
+    inner: T,
+    show: bool,
+}
+
+impl<T: ModelTransport> ModelTransport for ShowReplies<T> {
+    fn chat(&self, request: &dh_ports::ChatRequest) -> dh_ports::PortResult<dh_ports::ChatReply> {
+        let reply = self.inner.chat(request)?;
+        if self.show {
+            println!("  · model {} reply: {}", request.kind, reply.text);
+        }
+        Ok(reply)
+    }
+    fn transcribe(&self, model: &str, audio: &dh_ports::Audio) -> dh_ports::PortResult<String> {
+        self.inner.transcribe(model, audio)
+    }
+    fn speech(&self, model: &str, text: &str) -> dh_ports::PortResult<dh_ports::Audio> {
+        self.inner.speech(model, text)
+    }
 }
 
 fn assigned(model: &str) -> Assigned {
@@ -162,7 +188,7 @@ fn run(args: &Args) -> Result<(), String> {
     } else {
         let key = std::env::var(KEY_VAR).map_err(|_| format!("set {KEY_VAR} to the provider key"))?;
         let (id, base_url, mut roles) = provider(args)?;
-        let transport = HttpTransport::new(&base_url, Secret::new(key));
+        let transport = ShowReplies { inner: HttpTransport::new(&base_url, Secret::new(key)), show: args.show_replies };
         println!("testing the models of {id} at {base_url}…");
         test_models(&transport, &mut roles);
         if roles.usable(Role::Text).is_none() {
