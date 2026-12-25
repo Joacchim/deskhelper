@@ -22,7 +22,6 @@ version = "0.1.0"
 edition = "2021"
 license = "UNLICENSED"
 publish = false
-rust-version = "1.89"
 
 [workspace.dependencies]
 dh-types = { path = "crates/dh-types" }
