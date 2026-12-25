@@ -21,3 +21,6 @@ tracing-subscriber.workspace = true
 
 [lints]
 workspace = true
+
+[build-dependencies]
+static_vcruntime = "3"

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "deskhelper",
+  "mainBinaryName": "deskhelper",
+  "identifier": "fr.deskhelper.guide",
+  "build": {
+    "frontendDist": "../dh-panel/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "deskhelper",
+    "shortDescription": "Un guide qui montre chaque étape à l'écran",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png", "icons/icon.ico"],
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "./hooks.nsh",
+        "languages": ["French"],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

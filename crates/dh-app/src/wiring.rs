@@ -1,0 +1,187 @@
+//! The composition root: the only file naming concrete adapters.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use dh_ports::{Clock, SystemClock};
+use dh_store::{prune_dated, read_versioned, write_versioned, RETENTION_DAYS};
+use dh_text::{fr, TextKey};
+use dh_types::{Channel, ChannelFile, UpdateReady, Version};
+use dh_update::UpdateDirs;
+use dh_win_system::{program_data, start_apply_task};
+use serde::Serialize;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_global_shortcut::ShortcutState;
+
+const PANEL: &str = "panel";
+const BUTTON: &str = "button";
+const SHORTCUT: &str = "ctrl+alt+a";
+const BUTTON_SIZE: f64 = 120.0;
+/// How often deskhelper looks for an update ready to install (D42).
+const READY_POLL: Duration = Duration::from_secs(10 * 60);
+
+fn dirs() -> UpdateDirs {
+    UpdateDirs::new(program_data())
+}
+
+fn installed() -> Version {
+    Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| Version::new(0, 0, 0))
+}
+
+/// `%LOCALAPPDATA%\deskhelper\diag\YYYY-MM-DD.log`, pruned after 30 days.
+fn init_diagnostics() {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
+    let diag = PathBuf::from(local).join("deskhelper").join("diag");
+    let today = SystemClock.today();
+    if fs::create_dir_all(&diag).is_err() {
+        return;
+    }
+    let _ = prune_dated(&diag, today, RETENTION_DAYS);
+    if let Ok(file) = fs::OpenOptions::new().create(true).append(true).open(diag.join(format!("{today}.log"))) {
+        let _ = tracing_subscriber::fmt().with_ansi(false).with_writer(Mutex::new(file)).try_init();
+    }
+}
+
+pub fn run() {
+    init_diagnostics();
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "start");
+    let shortcuts = match tauri_plugin_global_shortcut::Builder::new().with_shortcuts([SHORTCUT]) {
+        Ok(builder) => builder,
+        Err(e) => {
+            tracing::error!(error = %e, "the shortcut is refused");
+            tauri_plugin_global_shortcut::Builder::new()
+        }
+    };
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_panel(app)))
+        .plugin(
+            shortcuts
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        show_panel(app);
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![press_help, about, set_channel])
+        .on_window_event(|window, event| {
+            // Closing the panel hides it; deskhelper keeps running for the next press.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == PANEL {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .setup(|app| {
+            open_windows(app.handle())?;
+            let mut tray = TrayIconBuilder::new().tooltip("deskhelper").on_tray_icon_event(|tray, event| {
+                if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } =
+                    event
+                {
+                    show_panel(tray.app_handle());
+                }
+            });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+            watch_updates(app.handle().clone());
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(e) = result {
+        tracing::error!(error = %e, "deskhelper stopped");
+    }
+}
+
+fn open_windows(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
+        .title("deskhelper")
+        .inner_size(560.0, 680.0)
+        .center()
+        .visible(false)
+        .build()?;
+    let mut button = WebviewWindowBuilder::new(app, BUTTON, WebviewUrl::App("index.html".into()))
+        .title(fr(TextKey::HelpButton))
+        .initialization_script("window.__DH_VIEW = 'button';")
+        .inner_size(BUTTON_SIZE, BUTTON_SIZE)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false);
+    // Bottom right, above the taskbar.
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
+        button = button.position(size.width - BUTTON_SIZE - 32.0, size.height - BUTTON_SIZE - 96.0);
+    }
+    button.build()?;
+    Ok(())
+}
+
+/// Brings the panel forward with the M1 answer; the guide answers nothing else yet.
+fn show_panel(app: &AppHandle) {
+    if let Some(panel) = app.get_webview_window(PANEL) {
+        let _ = panel.show();
+        let _ = panel.unminimize();
+        let _ = panel.set_focus();
+    }
+    if let Err(e) = app.emit_to(PANEL, "caption", fr(TextKey::HelpNotYet)) {
+        tracing::error!(error = %e, "caption not sent");
+    }
+}
+
+#[tauri::command]
+fn press_help(app: AppHandle) {
+    show_panel(&app);
+}
+
+#[derive(Serialize)]
+struct About {
+    version: &'static str,
+    channel: Channel,
+}
+
+fn read_channel() -> Channel {
+    read_versioned::<ChannelFile>(&dirs().channel()).ok().flatten().map_or(Channel::Group, |f| f.channel)
+}
+
+#[tauri::command]
+fn about() -> About {
+    About { version: env!("CARGO_PKG_VERSION"), channel: read_channel() }
+}
+
+#[tauri::command]
+fn set_channel(channel: Channel) -> Result<(), String> {
+    write_versioned(&dirs().channel(), &ChannelFile::new(channel)).map_err(|e| {
+        tracing::error!(error = %e, "channel not written");
+        e.to_string()
+    })?;
+    tracing::info!(?channel, "channel changed");
+    Ok(())
+}
+
+/// Reads `update-ready.json` at start and every 10 minutes; a newer version starts the
+/// apply task and closes deskhelper, which the Updater reopens (D42).
+fn watch_updates(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        if let Ok(Some(ready)) = read_versioned::<UpdateReady>(&dirs().ready()) {
+            if ready.version > installed() {
+                match start_apply_task() {
+                    Ok(()) => {
+                        tracing::info!(version = %ready.version, "closing for the update");
+                        app.exit(0);
+                        return;
+                    }
+                    Err(e) => tracing::error!(error = %e, "the update task did not start"),
+                }
+            }
+        }
+        std::thread::sleep(READY_POLL);
+    });
+}

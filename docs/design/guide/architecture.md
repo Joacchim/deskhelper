@@ -665,7 +665,7 @@ The trusted certificate list, `trust.json`, is compiled into `dh-update-task`.
 
 - `dh-panel` is a Leptos app rendered in the browser, built to wasm by Trunk, served by Tauri.
 - It reads `dh-types` for every message and `dh-text` for every fixed sentence.
-- It calls Tauri commands: `press_help`, `press_button`, `submit_text`, `setup_select_provider`, `setup_set_key`, `export_routes`, `import_routes`.
+- It calls Tauri commands: `press_help`, `press_button`, `submit_text`, `setup_select_provider`, `setup_set_key`, `export_routes`, `import_routes`, and `about` and `set_channel` for the about screen (D43).
 - It listens to Tauri events: `caption`, `state`, `step`, `picture`, `setup_screen`.
 - It holds no session logic. Everything it shows comes from an event.
 

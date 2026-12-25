@@ -1,0 +1,30 @@
+[package]
+name = "dh-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "deskhelper"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+dh-ports.workspace = true
+dh-store.workspace = true
+dh-text.workspace = true
+dh-types.workspace = true
+dh-update.workspace = true
+dh-win-system.workspace = true
+serde.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[lints]
+workspace = true

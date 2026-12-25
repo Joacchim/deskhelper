@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The panel and the help button: events and deskhelper's own commands.",
+  "windows": ["panel", "button"],
+  "permissions": ["core:default"]
+}

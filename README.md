@@ -50,6 +50,8 @@ cargo run -p dh-try -- --help
 | `dh-update` | The Updater's decisions: release choice, package verdict, trust-root sync, `check` and `apply`. |
 | `dh-win-system` | Windows adapters for the Updater: signatures, the machine Root store, sign-in sessions, and the installer's setup. |
 | `dh-update-task` | The Updater program the SYSTEM tasks and the installer run. |
+| `dh-panel` | The panel and help button screens, built to wasm by Trunk. |
+| `dh-app` | The Tauri shell: windows, tray, shortcut, about screen, closing for an update. |
 | `dh-try` | A terminal session on recorded pages with a real provider, for trying the Guide without Windows. |
 | `xtask` | `gate`, `cert new`, `manifest`. |
 

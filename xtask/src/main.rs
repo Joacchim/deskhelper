@@ -43,11 +43,15 @@ fn run(program: &str, args: &[&str]) -> Result<(), String> {
 }
 
 fn run_with(program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
+    run_in(&root(), program, args, env)
+}
+
+fn run_in(dir: &Path, program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
     println!("xtask: {program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
         .envs(env.iter().copied())
-        .current_dir(root())
+        .current_dir(dir)
         .status()
         .map_err(|e| format!("cannot start {program}: {e}"))?;
     if status.success() {
@@ -69,6 +73,12 @@ fn gate() -> Result<(), String> {
     run("cargo", &["fmt", "--all", "--check"])?;
     run("cargo", &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"])?;
     run("cargo", &["test", "--workspace", "--quiet"])?;
+    // Tauri embeds the panel when dh-app compiles, so the panel is built first.
+    if present("dh-panel") {
+        build_panel()?;
+    } else {
+        println!("gate: no panel crate in the workspace, wasm build not needed");
+    }
     let windows: Vec<&str> = WINDOWS_CRATES.iter().copied().filter(|c| present(c)).collect();
     if windows.is_empty() {
         println!("gate: no Windows crate in the workspace, Windows check not needed");
@@ -84,16 +94,15 @@ fn gate() -> Result<(), String> {
         args.extend(["--", "-D", "warnings"]);
         run("cargo", &args)?;
     }
-    if present("dh-panel") {
-        if !has_tool("trunk", &["--version"]) {
-            return Err("trunk is missing: cargo install trunk".into());
-        }
-        run("trunk", &["build", "--release", "crates/dh-panel/index.html"])?;
-    } else {
-        println!("gate: no panel crate in the workspace, wasm build not needed");
-    }
     println!("gate: all green");
     Ok(())
+}
+
+fn build_panel() -> Result<(), String> {
+    if !has_tool("trunk", &["--version"]) {
+        return Err("trunk is missing: cargo install trunk".into());
+    }
+    run_in(&root().join("crates").join("dh-panel"), "trunk", &["build", "--release"], &[])
 }
 
 fn cert_new(out: &Path) -> Result<(), String> {
