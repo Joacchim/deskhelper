@@ -31,6 +31,15 @@ fn installed() -> Version {
     Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| Version::new(0, 0, 0))
 }
 
+/// Writes a panic to the diagnostics, which a program without a console otherwise loses.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(panic = %info, "panicked");
+        default(info);
+    }));
+}
+
 /// `%LOCALAPPDATA%\deskhelper\diag\YYYY-MM-DD.log`, pruned after 30 days.
 fn init_diagnostics() {
     let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
@@ -47,6 +56,7 @@ fn init_diagnostics() {
 
 pub fn run() {
     init_diagnostics();
+    log_panics();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "start");
     let shortcuts = match tauri_plugin_global_shortcut::Builder::new().with_shortcuts([SHORTCUT]) {
         Ok(builder) => builder,

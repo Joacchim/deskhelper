@@ -65,6 +65,15 @@ pub fn main(args: &[String]) -> ExitCode {
     }
 }
 
+/// Writes a panic to the diagnostics, which a program without a console otherwise loses.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(panic = %info, "panicked");
+        default(info);
+    }));
+}
+
 /// Runs `run` with diagnostics going to `diag\YYYY-MM-DD.log`, and logs its failure.
 fn logged(dirs: &UpdateDirs, what: &str, run: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
     let diag = dirs.diag();
@@ -76,6 +85,7 @@ fn logged(dirs: &UpdateDirs, what: &str, run: impl FnOnce() -> Result<(), Error>
             let _ = tracing_subscriber::fmt().with_ansi(false).with_writer(Mutex::new(file)).try_init();
         }
     }
+    log_panics();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), what, "start");
     let result = run();
     match &result {
