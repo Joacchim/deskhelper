@@ -18,6 +18,7 @@ html, body {
 
 .button-view, .button-view body {
   background: transparent;
+  overflow: hidden;
 }
 
 /* Smaller than its window, so the shadow is not cut at the edges. */
