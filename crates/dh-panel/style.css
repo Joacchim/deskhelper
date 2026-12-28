@@ -20,9 +20,13 @@ html, body {
   background: transparent;
 }
 
+/* Smaller than its window, so the shadow is not cut at the edges. */
 .help-button {
-  width: 100vw;
-  height: 100vh;
+  display: block;
+  box-sizing: border-box;
+  width: 96px;
+  height: 96px;
+  margin: 8px 12px 16px;
   border: 6px solid var(--paper);
   border-radius: 50%;
   background: var(--warm);
