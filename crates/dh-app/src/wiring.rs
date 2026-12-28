@@ -122,7 +122,6 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .always_on_top(true)
         .skip_taskbar(true)
         .resizable(false);
     // Bottom right, above the taskbar.
@@ -130,7 +129,8 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
         let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
         button = button.position(size.width - BUTTON_SIZE - 32.0, size.height - BUTTON_SIZE - 96.0);
     }
-    button.build()?;
+    // WebView2 refuses a window created always-on-top in a uiAccess process (E_INVALIDARG).
+    button.build()?.set_always_on_top(true)?;
     Ok(())
 }
 
