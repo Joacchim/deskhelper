@@ -81,12 +81,13 @@ fn AboutScreen(screen: RwSignal<Screen>) -> impl IntoView {
     spawn_local(async move { about.set(tauri::call_for::<_, About>("about", &()).await) });
     let choose = move |channel: Channel| {
         spawn_local(async move {
-            tauri::call("set_channel", &SetChannel { channel: channel.clone() }).await;
-            about.update(|a| {
-                if let Some(a) = a {
-                    a.channel = channel;
-                }
-            });
+            if tauri::call_for::<_, ()>("set_channel", &SetChannel { channel: channel.clone() }).await.is_some() {
+                about.update(|a| {
+                    if let Some(a) = a {
+                        a.channel = channel;
+                    }
+                });
+            }
         })
     };
     let chosen = move |c: Channel| about.with(|a| a.as_ref().is_some_and(|a| a.channel == c));
