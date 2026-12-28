@@ -13,6 +13,6 @@ pub use choose::{choose, Candidate};
 pub use dirs::UpdateDirs;
 pub use error::Error;
 pub use github::{parse_releases, GithubFeed};
-pub use run::{apply, check, ApplyOutcome, CheckOutcome, Ports};
+pub use run::{apply, check, wait_until_noted, ApplyOutcome, CheckOutcome, Ports};
 pub use trust::{apply_sync, remove_all_ours, trust_sync, SyncPlan, TrustList, OUR_SUBJECT_PREFIX};
 pub use verdict::{verdict, Expected, Refusal, Verdict};

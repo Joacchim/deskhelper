@@ -29,6 +29,11 @@ impl UpdateDirs {
     pub fn ready(&self) -> PathBuf {
         self.root.join("update-ready.json")
     }
+    /// Written by `apply` once it has noted the sessions running deskhelper, which exits only
+    /// after it appears: an earlier exit leaves no session to reopen (D42).
+    pub fn noted(&self) -> PathBuf {
+        self.root.join("apply-noted")
+    }
     pub fn lock(&self) -> PathBuf {
         self.root.join("update.lock")
     }

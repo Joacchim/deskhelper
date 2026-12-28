@@ -207,10 +207,16 @@ pub struct FakePrograms {
     pub installer_exit: i32,
     pub installed: Vec<PathBuf>,
     pub opened: Vec<SessionId>,
+    /// A file whose presence each `running_sessions` call records in `watched`.
+    pub watch: Option<PathBuf>,
+    pub watched: std::cell::RefCell<Vec<bool>>,
 }
 
 impl ProgramControl for FakePrograms {
     fn running_sessions(&self) -> PortResult<Vec<SessionId>> {
+        if let Some(path) = &self.watch {
+            self.watched.borrow_mut().push(path.exists());
+        }
         let i = self.calls.get().min(self.sessions_over_time.len().saturating_sub(1));
         self.calls.set(self.calls.get() + 1);
         Ok(self.sessions_over_time.get(i).cloned().unwrap_or_default())

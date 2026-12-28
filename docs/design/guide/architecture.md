@@ -1272,8 +1272,8 @@ Every check pins the signer: the installer's signature must be valid and its cer
 
 Status: taken.
 
-1. deskhelper reads `update-ready.json` at start and every 10 minutes while no session is running. When it names a newer version, deskhelper starts `deskhelper\update-apply` and exits.
-2. The Updater notes every session where deskhelper runs, and waits up to 60 s for each to exit. If one is still running, it stops and tries again at the next check.
+1. deskhelper reads `update-ready.json` at start and every 10 minutes while no session is running. When it names a newer version, deskhelper starts `deskhelper\update-apply`, waits up to 60 s for the Updater to note it, then exits. Unnoted, it stays open and tries again at its next read.
+2. The Updater notes every session where deskhelper runs, writes `apply-noted`, and waits up to 60 s for each to exit. If one is still running, it stops and tries again at the next check.
 3. It checks the package again, runs it with `/S`, and reopens deskhelper as the signed-in person in each noted session.
 
 - **Why:** install and update follow one code path, so one test covers both.

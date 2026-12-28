@@ -9,7 +9,7 @@ use dh_ports::{Clock, SystemClock};
 use dh_store::{prune_dated, read_versioned, write_versioned, RETENTION_DAYS};
 use dh_text::{fr, TextKey};
 use dh_types::{Channel, ChannelFile, UpdateReady, Version};
-use dh_update::UpdateDirs;
+use dh_update::{wait_until_noted, UpdateDirs};
 use dh_win_system::{program_data, start_apply_task};
 use serde::Serialize;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -22,6 +22,8 @@ const SHORTCUT: &str = "ctrl+alt+a";
 const BUTTON_SIZE: f64 = 120.0;
 /// How often deskhelper looks for an update ready to install (D42).
 const READY_POLL: Duration = Duration::from_secs(10 * 60);
+/// How long deskhelper waits for the Updater to note it before exiting (D42).
+const NOTED_WAIT: Duration = Duration::from_secs(60);
 
 fn dirs() -> UpdateDirs {
     UpdateDirs::new(program_data())
@@ -177,17 +179,20 @@ fn set_channel(channel: Channel) -> Result<(), String> {
 }
 
 /// Reads `update-ready.json` at start and every 10 minutes; a newer version starts the
-/// apply task and closes deskhelper, which the Updater reopens (D42).
+/// apply task and closes deskhelper once the Updater has noted it, so the Updater reopens it
+/// (D42).
 fn watch_updates(app: AppHandle) {
     std::thread::spawn(move || loop {
         if let Ok(Some(ready)) = read_versioned::<UpdateReady>(&dirs().ready()) {
             if ready.version > installed() {
+                let asked = std::time::SystemTime::now();
                 match start_apply_task() {
-                    Ok(()) => {
+                    Ok(()) if wait_until_noted(&dirs(), asked, NOTED_WAIT, Duration::from_millis(250)) => {
                         tracing::info!(version = %ready.version, "closing for the update");
                         app.exit(0);
                         return;
                     }
+                    Ok(()) => tracing::error!("the update task did not note deskhelper, staying open"),
                     Err(e) => tracing::error!(error = %e, "the update task did not start"),
                 }
             }

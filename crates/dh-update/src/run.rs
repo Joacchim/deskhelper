@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use dh_ports::{Clock, FileTrust, ProgramControl, SessionId, UpdateFeed};
 use dh_store::{read_versioned, write_versioned};
@@ -188,7 +188,10 @@ pub fn apply(
         clear_staged(dirs, None)?;
         return Ok(ApplyOutcome::NothingReady);
     }
+    let marker = NotedMarker(dirs.noted());
+    remove_if_present(&marker.0)?;
     let mut noted = ports.programs.running_sessions()?;
+    fs::write(&marker.0, b"").map_err(io(&marker.0))?;
     let mut waited = Duration::ZERO;
     loop {
         let running = ports.programs.running_sessions()?;
@@ -226,6 +229,34 @@ pub fn apply(
     clear_staged(dirs, None)?;
     tracing::info!(version = %ready.version, ?reopened, "installed");
     Ok(ApplyOutcome::Installed { version: ready.version, reopened })
+}
+
+/// Removes the noted marker however `apply` ends.
+struct NotedMarker(std::path::PathBuf);
+
+impl Drop for NotedMarker {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// deskhelper's side of D42: waits until `apply` has noted the running sessions, so deskhelper
+/// may exit and be reopened. A marker older than `asked`, left by an `apply` that crashed, is
+/// ignored.
+pub fn wait_until_noted(dirs: &UpdateDirs, asked: SystemTime, timeout: Duration, poll: Duration) -> bool {
+    // File times can be coarser than the clock.
+    let since = asked.checked_sub(Duration::from_secs(2)).unwrap_or(asked);
+    let mut waited = Duration::ZERO;
+    loop {
+        if fs::metadata(dirs.noted()).and_then(|m| m.modified()).is_ok_and(|t| t >= since) {
+            return true;
+        }
+        if waited >= timeout {
+            return false;
+        }
+        std::thread::sleep(poll);
+        waited += poll;
+    }
 }
 
 fn reopen(programs: &mut dyn ProgramControl, sessions: &[SessionId]) -> Vec<SessionId> {

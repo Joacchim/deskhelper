@@ -9,7 +9,7 @@ use dh_ports::fakes::{FakeFeed, FakePrograms, FakeTrust, ManualClock};
 use dh_ports::SessionId;
 use dh_store::write_versioned;
 use dh_types::{Channel, ChannelFile, UpdateReady, Version};
-use dh_update::{apply, check, ApplyOutcome, CheckOutcome, Ports, Refusal, UpdateDirs};
+use dh_update::{apply, check, wait_until_noted, ApplyOutcome, CheckOutcome, Ports, Refusal, UpdateDirs};
 
 struct World {
     _tmp: tempfile::TempDir,
@@ -153,6 +153,39 @@ fn apply_waits_for_deskhelper_to_close_installs_and_reopens_every_noted_session(
     assert_eq!(w.programs.installed.len(), 1);
     assert!(w.staged().is_empty());
     assert!(w.ready().is_none());
+}
+
+#[test]
+fn apply_marks_the_sessions_noted_after_the_first_look_and_clears_the_mark() {
+    let mut w = World::new(None);
+    publish(&mut w.feed, "0.2.0", 'A', false);
+    w.check("0.1.0", "A");
+    std::fs::write(w.dirs.noted(), b"").unwrap();
+    w.programs.watch = Some(w.dirs.noted());
+    w.programs.sessions_over_time = vec![vec![SessionId(1)], vec![SessionId(1)], vec![]];
+    w.apply("0.1.0", "A");
+    // A stale mark is gone before the first look, and present for every later one.
+    assert_eq!(*w.programs.watched.borrow(), vec![false, true, true]);
+    assert!(!w.dirs.noted().exists());
+}
+
+#[test]
+fn deskhelper_waits_for_a_fresh_mark_and_ignores_a_stale_one() {
+    let w = World::new(None);
+    std::fs::create_dir_all(w.dirs.root()).unwrap();
+    let poll = Duration::from_millis(20);
+    let asked = SystemTime::now();
+    assert!(!wait_until_noted(&w.dirs, asked, Duration::from_millis(100), poll));
+    let stale = std::fs::File::create(w.dirs.noted()).unwrap();
+    stale.set_modified(asked - Duration::from_secs(60)).unwrap();
+    assert!(!wait_until_noted(&w.dirs, asked, Duration::from_millis(100), poll));
+    let dirs = w.dirs.clone();
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        std::fs::write(dirs.noted(), b"").unwrap();
+    });
+    assert!(wait_until_noted(&w.dirs, asked, Duration::from_secs(5), poll));
+    writer.join().unwrap();
 }
 
 #[test]
