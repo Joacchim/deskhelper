@@ -31,8 +31,8 @@ struct SetChannel {
 
 fn main() {
     if tauri::view() == "button" {
-        if let Some(body) = document().body() {
-            body.set_class_name("button-view");
+        if let Some(root) = document().document_element() {
+            root.set_class_name("button-view");
         }
         mount_to_body(HelpButton);
     } else {

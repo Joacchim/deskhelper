@@ -16,7 +16,7 @@ html, body {
   user-select: none;
 }
 
-body.button-view {
+.button-view, .button-view body {
   background: transparent;
 }
 
