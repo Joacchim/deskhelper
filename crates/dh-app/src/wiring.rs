@@ -11,7 +11,7 @@ use dh_text::{fr, TextKey};
 use dh_types::{Channel, ChannelFile, UpdateReady, Version};
 use dh_update::{wait_until_noted, UpdateDirs};
 use dh_win_system::{program_data, start_apply_task};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
@@ -78,8 +78,17 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![press_help, about, set_channel])
+        .invoke_handler(tauri::generate_handler![press_help, about, set_channel, report_view])
         .on_window_event(|window, event| {
+            if window.label() == BUTTON {
+                match event {
+                    WindowEvent::Resized(size) => tracing::info!(?size, "help button resized"),
+                    WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                        tracing::info!(scale_factor, "help button scale changed")
+                    }
+                    _ => {}
+                }
+            }
             // Closing the panel hides it; deskhelper keeps running for the next press.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == PANEL {
@@ -129,11 +138,32 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
     // Bottom right, above the taskbar.
     if let Ok(Some(monitor)) = app.primary_monitor() {
         let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
-        button = button.position(size.width - BUTTON_SIZE - 32.0, size.height - BUTTON_SIZE - 96.0);
+        let (x, y) = (size.width - BUTTON_SIZE - 32.0, size.height - BUTTON_SIZE - 96.0);
+        tracing::info!(screen = ?monitor.size(), scale = monitor.scale_factor(), x, y, "help button placed");
+        button = button.position(x, y);
     }
     // WebView2 refuses a window created always-on-top in a uiAccess process (E_INVALIDARG).
     button.build()?.set_always_on_top(true)?;
     Ok(())
+}
+
+/// What the help button's page sees, sent at start, on every visibility or size change, and
+/// every 5 minutes, so a button that does not show can be explained from the diagnostics.
+#[derive(Deserialize)]
+struct ViewReport {
+    why: String,
+    visibility: String,
+    width: f64,
+    height: f64,
+    ratio: f64,
+    frames: u32,
+    button: String,
+}
+
+#[tauri::command]
+fn report_view(report: ViewReport) {
+    let ViewReport { why, visibility, width, height, ratio, frames, button } = report;
+    tracing::info!(why, visibility, width, height, ratio, frames, button, "help button view");
 }
 
 /// Brings the panel forward with the M1 answer; the guide answers nothing else yet.

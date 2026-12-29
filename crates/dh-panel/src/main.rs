@@ -35,6 +35,7 @@ fn main() {
             root.set_class_name("button-view");
         }
         mount_to_body(HelpButton);
+        tauri::watch_view();
     } else {
         mount_to_body(Panel);
     }

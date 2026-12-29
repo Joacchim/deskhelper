@@ -48,14 +48,33 @@ pub fn listen<T: DeserializeOwned + 'static>(event: &str, mut on_payload: impl F
 
 #[wasm_bindgen(inline_js = "export function js_get(o, k) { return o[k]; } \
 export function web_sys_console(m) { console.error(m); } \
-export function dh_view() { return window.__DH_VIEW || ''; }")]
+export function dh_view() { return window.__DH_VIEW || ''; } \
+export function dh_watch_view() { \
+  let frames = 0; const tick = () => { frames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); \
+  const report = (why) => { const start = frames; setTimeout(() => { \
+    const b = document.querySelector('.help-button'); const r = b && b.getBoundingClientRect(); \
+    window.__TAURI__.core.invoke('report_view', { report: { why, visibility: document.visibilityState, \
+      width: innerWidth, height: innerHeight, ratio: devicePixelRatio, frames: frames - start, \
+      button: r ? Math.round(r.width) + 'x' + Math.round(r.height) : 'none' } }).catch(() => {}); }, 1000); }; \
+  report('start'); \
+  document.addEventListener('visibilitychange', () => report('visibility')); \
+  addEventListener('resize', () => report('resize')); \
+  setInterval(() => report('periodic'), 300000); \
+}")]
 extern "C" {
     fn js_get(object: &JsValue, key: &str) -> JsValue;
     fn web_sys_console(message: &str);
     fn dh_view() -> String;
+    fn dh_watch_view();
 }
 
 /// Which window this page is: `button` for the help button, empty for the panel.
 pub fn view() -> String {
     dh_view()
+}
+
+/// Reports what the help button's page sees to deskhelper's diagnostics: whether the page is
+/// visible, its size and pixel ratio, how many frames it drew in a second, and the button's size.
+pub fn watch_view() {
+    dh_watch_view();
 }
