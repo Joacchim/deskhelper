@@ -191,7 +191,7 @@ pub fn apply(
     let marker = NotedMarker(dirs.noted());
     remove_if_present(&marker.0)?;
     let mut noted = ports.programs.running_sessions()?;
-    fs::write(&marker.0, b"").map_err(io(&marker.0))?;
+    mark_noted(dirs, ports.clock.now())?;
     let mut waited = Duration::ZERO;
     loop {
         let running = ports.programs.running_sessions()?;
@@ -240,15 +240,26 @@ impl Drop for NotedMarker {
     }
 }
 
+fn unix_ms(t: SystemTime) -> u128 {
+    t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis())
+}
+
+/// Writes the noted marker, holding the time `apply` noted the sessions.
+pub fn mark_noted(dirs: &UpdateDirs, at: SystemTime) -> Result<(), Error> {
+    let path = dirs.noted();
+    fs::write(&path, unix_ms(at).to_string()).map_err(io(&path))
+}
+
 /// deskhelper's side of D42: waits until `apply` has noted the running sessions, so deskhelper
-/// may exit and be reopened. A marker older than `asked`, left by an `apply` that crashed, is
-/// ignored.
+/// may exit and be reopened. A marker noted before `asked`, left by an `apply` that crashed, is
+/// ignored. The time is read from the marker's content: file times are not updated alike on
+/// every system.
 pub fn wait_until_noted(dirs: &UpdateDirs, asked: SystemTime, timeout: Duration, poll: Duration) -> bool {
-    // File times can be coarser than the clock.
-    let since = asked.checked_sub(Duration::from_secs(2)).unwrap_or(asked);
+    let since = unix_ms(asked);
     let mut waited = Duration::ZERO;
     loop {
-        if fs::metadata(dirs.noted()).and_then(|m| m.modified()).is_ok_and(|t| t >= since) {
+        let noted = fs::read_to_string(dirs.noted()).ok().and_then(|s| s.trim().parse::<u128>().ok());
+        if noted.is_some_and(|t| t >= since) {
             return true;
         }
         if waited >= timeout {

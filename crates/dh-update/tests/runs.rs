@@ -9,7 +9,7 @@ use dh_ports::fakes::{FakeFeed, FakePrograms, FakeTrust, ManualClock};
 use dh_ports::SessionId;
 use dh_store::write_versioned;
 use dh_types::{Channel, ChannelFile, UpdateReady, Version};
-use dh_update::{apply, check, wait_until_noted, ApplyOutcome, CheckOutcome, Ports, Refusal, UpdateDirs};
+use dh_update::{apply, check, mark_noted, wait_until_noted, ApplyOutcome, CheckOutcome, Ports, Refusal, UpdateDirs};
 
 struct World {
     _tmp: tempfile::TempDir,
@@ -176,13 +176,12 @@ fn deskhelper_waits_for_a_fresh_mark_and_ignores_a_stale_one() {
     let poll = Duration::from_millis(20);
     let asked = SystemTime::now();
     assert!(!wait_until_noted(&w.dirs, asked, Duration::from_millis(100), poll));
-    let stale = std::fs::File::create(w.dirs.noted()).unwrap();
-    stale.set_modified(asked - Duration::from_secs(60)).unwrap();
+    mark_noted(&w.dirs, asked - Duration::from_secs(60)).unwrap();
     assert!(!wait_until_noted(&w.dirs, asked, Duration::from_millis(100), poll));
     let dirs = w.dirs.clone();
     let writer = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(150));
-        std::fs::write(dirs.noted(), b"").unwrap();
+        mark_noted(&dirs, SystemTime::now()).unwrap();
     });
     assert!(wait_until_noted(&w.dirs, asked, Duration::from_secs(5), poll));
     writer.join().unwrap();
