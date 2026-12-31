@@ -21,13 +21,21 @@ html, body {
   overflow: hidden;
 }
 
+/* Windows may make the window wider than asked (136 px at least), so centre the button. */
+.button-view body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* Smaller than its window, so the shadow is not cut at the edges. */
 .help-button {
   display: block;
   box-sizing: border-box;
+  flex: none;
   width: 96px;
   height: 96px;
-  margin: 8px 12px 16px;
+  margin: 0;
   border: 6px solid var(--paper);
   border-radius: 50%;
   background: var(--warm);
