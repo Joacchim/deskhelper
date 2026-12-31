@@ -32,4 +32,4 @@ pub use setup::{program_data, remove_run_entry, secure_dirs, set_run_entry};
 #[cfg(windows)]
 pub use tasks::{register_tasks, start_apply_task, unregister_tasks, APPLY_TASK, CHECK_TASK};
 #[cfg(windows)]
-pub use window::clip_to_circle;
+pub use window::{clip_to_circle, watch_screen};

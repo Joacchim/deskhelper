@@ -8,7 +8,7 @@ pub enum Error {
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: std::io::Error },
     #[error("{0} failed")]
-    Gdi(&'static str),
+    Call(&'static str),
 }
 
 impl Error {

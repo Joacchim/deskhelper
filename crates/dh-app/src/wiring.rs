@@ -10,7 +10,7 @@ use dh_store::{prune_dated, read_versioned, write_versioned, RETENTION_DAYS};
 use dh_text::{fr, TextKey};
 use dh_types::{Channel, ChannelFile, UpdateReady, Version};
 use dh_update::{wait_until_noted, UpdateDirs};
-use dh_win_system::{clip_to_circle, program_data, start_apply_task};
+use dh_win_system::{clip_to_circle, program_data, start_apply_task, watch_screen};
 use serde::{Deserialize, Serialize};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -136,12 +136,9 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
         .shadow(false)
         .skip_taskbar(true)
         .resizable(false);
-    // Bottom right, above the taskbar.
-    if let Ok(Some(monitor)) = app.primary_monitor() {
-        let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
-        let (x, y) = (size.width - BUTTON_SIZE - 32.0, size.height - BUTTON_SIZE - 96.0);
-        tracing::info!(screen = ?monitor.size(), scale = monitor.scale_factor(), x, y, "help button placed");
-        button = button.position(x, y);
+    if let Some(spot) = button_spot(app) {
+        tracing::info!(screen = ?spot.screen, x = spot.x, y = spot.y, "help button placed");
+        button = button.position(spot.x, spot.y);
     }
     // WebView2 refuses a window created always-on-top in a uiAccess process (E_INVALIDARG).
     let window = button.build()?;
@@ -149,7 +146,49 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
     // An opaque window cut to the circle: on the pilot VM a transparent window was sometimes
     // present and drawn by its page, yet never shown.
     clip_button(&window);
+    follow_screen(app.clone(), &window);
     Ok(())
+}
+
+/// Where the help button goes: bottom right of the primary screen, above the taskbar, in
+/// logical pixels.
+struct ButtonSpot {
+    screen: tauri::PhysicalSize<u32>,
+    x: f64,
+    y: f64,
+}
+
+fn button_spot(app: &AppHandle) -> Option<ButtonSpot> {
+    let monitor = app.primary_monitor().ok().flatten()?;
+    let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
+    Some(ButtonSpot {
+        screen: *monitor.size(),
+        x: size.width - BUTTON_SIZE - 32.0,
+        y: size.height - BUTTON_SIZE - 96.0,
+    })
+}
+
+/// Puts the help button back in its corner when Windows reports a screen change: the pilot
+/// VM's stream resizes the screen after sign-in, and a PC can change screens or zoom.
+fn follow_screen(app: AppHandle, button: &tauri::WebviewWindow) {
+    let (changed, changes) = std::sync::mpsc::channel();
+    let watched =
+        button.hwnd().map_err(|e| e.to_string()).and_then(|h| watch_screen(h.0, changed).map_err(|e| e.to_string()));
+    if let Err(e) = watched {
+        tracing::error!(error = %e, "screen changes are not followed");
+        return;
+    }
+    std::thread::spawn(move || {
+        while changes.recv().is_ok() {
+            // One change can bring several messages.
+            while changes.try_recv().is_ok() {}
+            let (Some(spot), Some(button)) = (button_spot(&app), app.get_webview_window(BUTTON)) else { continue };
+            match button.set_position(tauri::LogicalPosition::new(spot.x, spot.y)) {
+                Ok(()) => tracing::info!(screen = ?spot.screen, x = spot.x, y = spot.y, "help button moved"),
+                Err(e) => tracing::error!(error = %e, "the help button cannot be moved"),
+            }
+        }
+    });
 }
 
 /// Cuts the button window to the drawn circle, centred as the page's style centres it.
