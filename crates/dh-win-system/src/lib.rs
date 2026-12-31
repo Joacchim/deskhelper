@@ -16,6 +16,8 @@ mod setup;
 mod tasks;
 #[cfg(windows)]
 mod wide;
+#[cfg(windows)]
+mod window;
 
 #[cfg(windows)]
 pub use error::Error;
@@ -29,3 +31,5 @@ pub use roots::WinRoots;
 pub use setup::{program_data, remove_run_entry, secure_dirs, set_run_entry};
 #[cfg(windows)]
 pub use tasks::{register_tasks, start_apply_task, unregister_tasks, APPLY_TASK, CHECK_TASK};
+#[cfg(windows)]
+pub use window::clip_to_circle;

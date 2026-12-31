@@ -7,6 +7,8 @@ pub enum Error {
     Windows { what: &'static str, source: windows::core::Error },
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: std::io::Error },
+    #[error("{0} failed")]
+    Gdi(&'static str),
 }
 
 impl Error {

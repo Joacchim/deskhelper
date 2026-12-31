@@ -10,7 +10,7 @@ use dh_store::{prune_dated, read_versioned, write_versioned, RETENTION_DAYS};
 use dh_text::{fr, TextKey};
 use dh_types::{Channel, ChannelFile, UpdateReady, Version};
 use dh_update::{wait_until_noted, UpdateDirs};
-use dh_win_system::{program_data, start_apply_task};
+use dh_win_system::{clip_to_circle, program_data, start_apply_task};
 use serde::{Deserialize, Serialize};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -20,6 +20,8 @@ const PANEL: &str = "panel";
 const BUTTON: &str = "button";
 const SHORTCUT: &str = "ctrl+alt+a";
 const BUTTON_SIZE: f64 = 120.0;
+/// The drawn circle's diameter, centred in the button window by the page's style.
+const CIRCLE_SIZE: f64 = 96.0;
 /// How often deskhelper looks for an update ready to install (D42).
 const READY_POLL: Duration = Duration::from_secs(10 * 60);
 /// How long deskhelper waits for the Updater to note it before exiting (D42).
@@ -131,7 +133,6 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
         .initialization_script("window.__DH_VIEW = 'button';")
         .inner_size(BUTTON_SIZE, BUTTON_SIZE)
         .decorations(false)
-        .transparent(true)
         .shadow(false)
         .skip_taskbar(true)
         .resizable(false);
@@ -143,8 +144,27 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
         button = button.position(x, y);
     }
     // WebView2 refuses a window created always-on-top in a uiAccess process (E_INVALIDARG).
-    button.build()?.set_always_on_top(true)?;
+    let window = button.build()?;
+    window.set_always_on_top(true)?;
+    // An opaque window cut to the circle: on the pilot VM a transparent window was sometimes
+    // present and drawn by its page, yet never shown.
+    clip_button(&window);
     Ok(())
+}
+
+/// Cuts the button window to the drawn circle, centred as the page's style centres it.
+fn clip_button(window: &tauri::WebviewWindow) {
+    let (Ok(size), Ok(scale), Ok(hwnd)) = (window.inner_size(), window.scale_factor(), window.hwnd()) else {
+        tracing::error!("the help button window cannot be measured");
+        return;
+    };
+    let diameter = (CIRCLE_SIZE * scale).round() as i32;
+    let left = (size.width as i32 - diameter) / 2;
+    let top = (size.height as i32 - diameter) / 2;
+    match clip_to_circle(hwnd.0, left, top, diameter) {
+        Ok(()) => tracing::info!(?size, left, top, diameter, "help button cut to a circle"),
+        Err(e) => tracing::error!(error = %e, "the help button cannot be cut to a circle"),
+    }
 }
 
 /// What the help button's page sees, sent at start, on every visibility or size change, and

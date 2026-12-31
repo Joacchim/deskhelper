@@ -17,7 +17,6 @@ html, body {
 }
 
 .button-view, .button-view body {
-  background: transparent;
   overflow: hidden;
 }
 
@@ -28,7 +27,7 @@ html, body {
   justify-content: center;
 }
 
-/* Smaller than its window, so the shadow is not cut at the edges. */
+/* deskhelper cuts the window to this circle: its size is CIRCLE_SIZE in dh-app. */
 .help-button {
   display: block;
   box-sizing: border-box;
@@ -43,7 +42,6 @@ html, body {
   font-size: 30px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
 .help-button:hover, .help-button:focus-visible {
