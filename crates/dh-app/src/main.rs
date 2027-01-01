@@ -2,6 +2,9 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+// Used only by the Windows wiring; tested everywhere.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod keeper;
 #[cfg(windows)]
 mod wiring;
 

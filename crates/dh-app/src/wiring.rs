@@ -2,19 +2,22 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dh_ports::{Clock, SystemClock};
 use dh_store::{prune_dated, read_versioned, write_versioned, RETENTION_DAYS};
 use dh_text::{fr, TextKey};
 use dh_types::{Channel, ChannelFile, UpdateReady, Version};
 use dh_update::{wait_until_noted, UpdateDirs};
-use dh_win_system::{clip_to_circle, program_data, start_apply_task, watch_screen};
+use dh_win_system::{clip_to_circle, program_data, screen_pixel, start_apply_task, watch_screen};
 use serde::{Deserialize, Serialize};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
+
+use crate::keeper::{circle, is_drawn, sample_point, Checks};
 
 const PANEL: &str = "panel";
 const BUTTON: &str = "button";
@@ -128,6 +131,12 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .visible(false)
         .build()?;
+    let button = open_button(app)?;
+    keep_button(app.clone(), &button);
+    Ok(())
+}
+
+fn open_button(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     let mut button = WebviewWindowBuilder::new(app, BUTTON, WebviewUrl::App("index.html".into()))
         .title(fr(TextKey::HelpButton))
         .initialization_script("window.__DH_VIEW = 'button';")
@@ -146,8 +155,7 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
     // An opaque window cut to the circle: on the pilot VM a transparent window was sometimes
     // present and drawn by its page, yet never shown.
     clip_button(&window);
-    follow_screen(app.clone(), &window);
-    Ok(())
+    Ok(window)
 }
 
 /// Where the help button goes: bottom right of the primary screen, above the taskbar, in
@@ -168,27 +176,111 @@ fn button_spot(app: &AppHandle) -> Option<ButtonSpot> {
     })
 }
 
-/// Puts the help button back in its corner when Windows reports a screen change: the pilot
-/// VM's stream resizes the screen after sign-in, and a PC can change screens or zoom.
-fn follow_screen(app: AppHandle, button: &tauri::WebviewWindow) {
+/// Keeps the help button in its corner and on screen: moves it back when Windows reports a
+/// screen change (the pilot VM's stream resizes the screen after sign-in, and a PC can change
+/// screens or zoom), and recreates its window when the screen does not show it.
+fn keep_button(app: AppHandle, button: &tauri::WebviewWindow) {
     let (changed, changes) = std::sync::mpsc::channel();
-    let watched =
-        button.hwnd().map_err(|e| e.to_string()).and_then(|h| watch_screen(h.0, changed).map_err(|e| e.to_string()));
-    if let Err(e) = watched {
-        tracing::error!(error = %e, "screen changes are not followed");
-        return;
-    }
+    watch(button, &changed);
     std::thread::spawn(move || {
-        while changes.recv().is_ok() {
-            // One change can bring several messages.
-            while changes.try_recv().is_ok() {}
-            let (Some(spot), Some(button)) = (button_spot(&app), app.get_webview_window(BUTTON)) else { continue };
-            match button.set_position(tauri::LogicalPosition::new(spot.x, spot.y)) {
-                Ok(()) => tracing::info!(screen = ?spot.screen, x = spot.x, y = spot.y, "help button moved"),
-                Err(e) => tracing::error!(error = %e, "the help button cannot be moved"),
+        let mut checks = Checks::at_start(Instant::now());
+        loop {
+            let event = match checks.next() {
+                Some(at) => changes.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => changes.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match event {
+                Ok(()) => {
+                    // One change can bring several messages.
+                    while changes.try_recv().is_ok() {}
+                    move_button(&app);
+                    checks.screen_changed(Instant::now());
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if !checks.take_due(Instant::now()) {
+                        continue;
+                    }
+                    match button_drawn(&app) {
+                        Some(true) => checks.passed(),
+                        Some(false) if checks.failed(Instant::now()) => {
+                            if let Some(button) = recreate_button(&app) {
+                                watch(&button, &changed);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
             }
         }
     });
+}
+
+fn watch(button: &tauri::WebviewWindow, changed: &Sender<()>) {
+    let watched = button
+        .hwnd()
+        .map_err(|e| e.to_string())
+        .and_then(|h| watch_screen(h.0, changed.clone()).map_err(|e| e.to_string()));
+    if let Err(e) = watched {
+        tracing::error!(error = %e, "screen changes are not followed");
+    }
+}
+
+fn move_button(app: &AppHandle) {
+    let (Some(spot), Some(button)) = (button_spot(app), app.get_webview_window(BUTTON)) else { return };
+    match button.set_position(tauri::LogicalPosition::new(spot.x, spot.y)) {
+        Ok(()) => tracing::info!(screen = ?spot.screen, x = spot.x, y = spot.y, "help button moved"),
+        Err(e) => tracing::error!(error = %e, "the help button cannot be moved"),
+    }
+}
+
+/// Reads the screen inside the button's circle; None when it cannot be read.
+fn button_drawn(app: &AppHandle) -> Option<bool> {
+    let button = app.get_webview_window(BUTTON)?;
+    let (Ok(at), Ok(size), Ok(scale)) = (button.inner_position(), button.inner_size(), button.scale_factor()) else {
+        tracing::error!("the help button window cannot be measured");
+        return None;
+    };
+    let (x, y) = sample_point(at.x, at.y, size.width, size.height, scale, CIRCLE_SIZE);
+    match screen_pixel(x, y) {
+        Ok(pixel) => {
+            let drawn = is_drawn(pixel);
+            tracing::info!(x, y, ?pixel, drawn, "help button checked on screen");
+            Some(drawn)
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "the screen cannot be read");
+            None
+        }
+    }
+}
+
+/// Destroys the button window and opens a new one, which the screen shows where the first
+/// was not.
+fn recreate_button(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    if let Some(old) = app.get_webview_window(BUTTON) {
+        if let Err(e) = old.destroy() {
+            tracing::error!(error = %e, "the help button cannot be destroyed");
+            return None;
+        }
+    }
+    // The label is freed once the event loop has handled the destruction.
+    for _ in 0..40 {
+        if app.get_webview_window(BUTTON).is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    match open_button(app) {
+        Ok(button) => {
+            tracing::info!("help button recreated");
+            Some(button)
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "the help button cannot be recreated");
+            None
+        }
+    }
 }
 
 /// Cuts the button window to the drawn circle, centred as the page's style centres it.
@@ -197,9 +289,7 @@ fn clip_button(window: &tauri::WebviewWindow) {
         tracing::error!("the help button window cannot be measured");
         return;
     };
-    let diameter = (CIRCLE_SIZE * scale).round() as i32;
-    let left = (size.width as i32 - diameter) / 2;
-    let top = (size.height as i32 - diameter) / 2;
+    let (left, top, diameter) = circle(size.width, size.height, scale, CIRCLE_SIZE);
     match clip_to_circle(hwnd.0, left, top, diameter) {
         Ok(()) => tracing::info!(?size, left, top, diameter, "help button cut to a circle"),
         Err(e) => tracing::error!(error = %e, "the help button cannot be cut to a circle"),

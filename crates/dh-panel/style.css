@@ -2,6 +2,7 @@
 :root {
   --paper: #fff4e4;
   --ink: #2b1a10;
+  /* deskhelper reads the help button's fills on screen: FILLS in dh-app's keeper.rs. */
   --warm: #c2501f;
   --warm-dark: #8f3610;
   --soft: #f3dcc0;
